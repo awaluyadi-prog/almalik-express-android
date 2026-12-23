@@ -31,5 +31,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("net.zetetic:android-database-sqlcipher:4.5.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
