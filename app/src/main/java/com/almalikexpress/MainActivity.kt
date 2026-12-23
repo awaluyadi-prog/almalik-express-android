@@ -36,6 +36,17 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var auditOperation by remember { mutableStateOf<MoneyOperation?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var refresh by remember { mutableIntStateOf(0) }
+    var searchText by remember { mutableStateOf("") }
+    var sourceFilter by remember { mutableStateOf("الكل") }
+    var directionFilter by remember { mutableStateOf("الكل") }
+    var statusFilter by remember { mutableStateOf("الكل") }
+    val filteredOperations = operations.filter { op ->
+        val q = searchText.trim().lowercase(Locale.getDefault())
+        (q.isBlank() || op.person.lowercase(Locale.getDefault()).contains(q) || op.reference.lowercase(Locale.getDefault()).contains(q) || op.amount.toString().contains(q)) &&
+        (sourceFilter == "الكل" || op.source == sourceFilter) &&
+        (directionFilter == "الكل" || op.direction == directionFilter) &&
+        (statusFilter == "الكل" || op.status == statusFilter)
+    }
     var todayClosed by remember { mutableStateOf(database.isTodayClosed()) }
     var monthClosed by remember { mutableStateOf(database.isCurrentMonthClosed()) }
     var showMonthCloseConfirmation by remember { mutableStateOf(false) }
@@ -108,12 +119,43 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("سجل العمليات", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("${operations.size} عملية", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("البحث والتصفية", fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم أو رقم حوالة أو مبلغ") }, singleLine = true)
+                            Text("المصدر")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("الكل", "محفظة شلن", "بنك القطيبي", "بنك الكريمي").forEach { value ->
+                                    FilterChip(selected = sourceFilter == value, onClick = { sourceFilter = value }, label = { Text(value, fontSize = 10.sp) })
+                                }
+                            }
+                            Text("النوع")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("الكل", "وارد", "صادر").forEach { value ->
+                                    FilterChip(selected = directionFilter == value, onClick = { directionFilter = value }, label = { Text(value) })
+                                }
+                            }
+                            Text("الحالة")
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                listOf("الكل", "بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي").chunked(3).forEach { group ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        group.forEach { value ->
+                                            FilterChip(selected = statusFilter == value, onClick = { statusFilter = value }, label = { Text(value, fontSize = 10.sp) })
+                                        }
+                                    }
+                                }
+                            }
+                            Text("النتائج: ${filteredOperations.size}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
-                if (operations.isEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("سجل العمليات", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("${filteredOperations.size} عملية", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (filteredOperations.isEmpty()) {
                     item {
                         Card { Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("لا توجد عمليات مسجلة")
@@ -121,7 +163,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                         } }
                     }
                 } else {
-                    items(operations, key = { it.id }) { op ->
+                    items(filteredOperations, key = { it.id }) { op ->
                         OperationCard(
                             operation = op,
                             onDelivered = { database.updateStatus(op.id, "تم التسليم"); reload() },
