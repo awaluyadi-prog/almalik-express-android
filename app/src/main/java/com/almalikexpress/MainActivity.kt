@@ -37,6 +37,9 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var refresh by remember { mutableIntStateOf(0) }
     var todayClosed by remember { mutableStateOf(database.isTodayClosed()) }
+    var monthClosed by remember { mutableStateOf(database.isCurrentMonthClosed()) }
+    var showMonthCloseConfirmation by remember { mutableStateOf(false) }
+    var monthCloseMessage by remember { mutableStateOf("") }
     var showCloseConfirmation by remember { mutableStateOf(false) }
     var closeMessage by remember { mutableStateOf("") }
     fun reload() { operations = database.listOperations(); refresh++ }
@@ -48,7 +51,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     )) {
         Scaffold(
             floatingActionButton = {
-                if (!todayClosed) FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
+                if (!todayClosed && !monthClosed) FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
             }
         ) { padding ->
             LazyColumn(
@@ -62,6 +65,22 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 }
                 item { SummaryCard(operations) }
                 item { PeriodReportCard(operations) }
+                item {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("الإقفال الشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            if (monthClosed) {
+                                Text("تم إقفال هذا الشهر. لا يمكن تعديل عملياته مباشرة.", color = Color(0xFF18794E))
+                            } else {
+                                Text("يتاح الإقفال في آخر يوم من الشهر، بعد مراجعة العمليات غير المكتملة.")
+                                Button(onClick = { showMonthCloseConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("مراجعة وإقفال الشهر")
+                                }
+                            }
+                            if (monthCloseMessage.isNotBlank()) Text(monthCloseMessage, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        }
+                    }
+                }
                 item {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -123,6 +142,27 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     )
                 }
             }
+        }
+        if (showMonthCloseConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showMonthCloseConfirmation = false },
+                title = { Text("تأكيد الإقفال الشهري") },
+                text = { Text("سيتم حفظ إجماليات الشهر لكل عملة وعدد العمليات وحالات التسليم، ثم منع تعديل عملياته. راجع العمليات التي تحتاج مراجعة أولاً. هل تريد المتابعة؟") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showMonthCloseConfirmation = false
+                        when (database.closeCurrentMonth()) {
+                            "closed" -> { monthClosed = true; monthCloseMessage = "تم حفظ كشف الشهر وإقفاله." }
+                            "already_closed" -> { monthClosed = true; monthCloseMessage = "هذا الشهر مقفل بالفعل." }
+                            "needs_review" -> monthCloseMessage = "لا يمكن الإقفال: توجد عمليات تحتاج مراجعة."
+                            "month_not_ended" -> monthCloseMessage = "الإقفال الشهري متاح في آخر يوم من الشهر فقط."
+                            else -> monthCloseMessage = "تعذر إقفال الشهر."
+                        }
+                        reload()
+                    }) { Text("تأكيد الإقفال") }
+                },
+                dismissButton = { TextButton(onClick = { showMonthCloseConfirmation = false }) { Text("رجوع") } }
+            )
         }
         if (showCloseConfirmation) {
             AlertDialog(
