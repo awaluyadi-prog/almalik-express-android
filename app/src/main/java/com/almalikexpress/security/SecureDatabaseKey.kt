@@ -40,7 +40,7 @@ object SecureDatabaseKey {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             val raw = cipher.doFinal(ciphertext)
-            return raw.joinToString("") { "%02x".format(it) }
+            return raw.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         }
 
         val secureDb = context.getDatabasePath(DATABASE_FILE)
@@ -60,7 +60,7 @@ object SecureDatabaseKey {
         check(prefs.edit().putString(VALUE_KEY, encoded).commit()) {
             "تعذر حفظ مفتاح قاعدة البيانات بأمان."
         }
-        return raw.joinToString("") { "%02x".format(it) }
+        return raw.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun generateWrappingKey(): SecretKey {
