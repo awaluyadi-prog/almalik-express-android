@@ -84,6 +84,22 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         """.trimIndent())
     }
 
+    private fun createMonthlyClosuresTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS monthly_closures (
+                month_key TEXT PRIMARY KEY,
+                yer_in REAL NOT NULL, yer_out REAL NOT NULL,
+                sar_in REAL NOT NULL, sar_out REAL NOT NULL,
+                usd_in REAL NOT NULL, usd_out REAL NOT NULL,
+                operation_count INTEGER NOT NULL,
+                delivered_count INTEGER NOT NULL,
+                pending_count INTEGER NOT NULL,
+                duplicate_count INTEGER NOT NULL,
+                closed_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAuditTable(db)
         if (oldVersion < 3) createEditAuditTable(db)
