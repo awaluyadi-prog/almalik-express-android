@@ -88,7 +88,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                                     Text("مراجعة وإقفال الشهر")
                                 }
                             }
-                            if (monthCloseMessage.isNotBlank()) Text(monthCloseMessage, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            if (monthCloseMessage.isNotBlank()) Text(monthCloseMessage, color = if (monthClosed) Color(0xFF18794E) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
                         }
                     }
                 }
@@ -104,7 +104,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                                     Text("مراجعة وإقفال اليوم")
                                 }
                             }
-                            if (closeMessage.isNotBlank()) Text(closeMessage, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            if (closeMessage.isNotBlank()) Text(closeMessage, color = if (todayClosed) Color(0xFF18794E) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
                         }
                     }
                 }
