@@ -325,7 +325,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun isCurrentMonthClosed(): Boolean {
         val key = monthKey(System.currentTimeMillis())
-        readableDatabase.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
+        database.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
             return it.moveToFirst()
         }
     }
@@ -335,7 +335,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         if (monthCalendar.get(java.util.Calendar.DAY_OF_MONTH) != monthCalendar.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)) return "month_not_ended"
         val (start, end) = monthBounds()
         val key = monthKey(start)
-        val db = writableDatabase
+        val db = database
         db.beginTransaction()
         try {
             db.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
@@ -396,12 +396,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             put("amount", amount); put("currency", currency); put("reference", reference)
             put("created_at", System.currentTimeMillis()); put("status", status); put("note", note)
         }
-        return writableDatabase.insertOrThrow("operations", null, values)
+        return database.insertOrThrow("operations", null, values)
     }
 
     fun listOperations(): List<MoneyOperation> {
         val result = mutableListOf<MoneyOperation>()
-        readableDatabase.query("operations", null, null, null, null, null, "created_at DESC, id DESC").use { c ->
+        database.query("operations", null, null, null, null, null, "created_at DESC, id DESC").use { c ->
             while (c.moveToNext()) result += MoneyOperation(
                 c.getLong(c.getColumnIndexOrThrow("id")),
                 c.getString(c.getColumnIndexOrThrow("direction")),
@@ -420,7 +420,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
     }
 
     fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String) {
-        val db = writableDatabase
+        val db = database
         db.beginTransaction()
         try {
             if (isOperationDayClosed(db, id)) return
@@ -459,7 +459,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
     }
 
     fun updateStatus(id: Long, status: String) {
-        val db = writableDatabase
+        val db = database
         db.beginTransaction()
         try {
             if (isOperationDayClosed(db, id)) return
@@ -486,7 +486,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun listDailyClosures(): List<ClosureRecord> {
         val result = mutableListOf<ClosureRecord>()
-        readableDatabase.query("daily_closures", null, null, null, null, null, "date_key DESC").use { c ->
+        database.query("daily_closures", null, null, null, null, null, "date_key DESC").use { c ->
             while (c.moveToNext()) result += ClosureRecord(
                 c.getString(c.getColumnIndexOrThrow("date_key")), "يومي",
                 c.getDouble(c.getColumnIndexOrThrow("yer_in")), c.getDouble(c.getColumnIndexOrThrow("yer_out")),
@@ -502,7 +502,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun listMonthlyClosures(): List<ClosureRecord> {
         val result = mutableListOf<ClosureRecord>()
-        readableDatabase.query("monthly_closures", null, null, null, null, null, "month_key DESC").use { c ->
+        database.query("monthly_closures", null, null, null, null, null, "month_key DESC").use { c ->
             while (c.moveToNext()) result += ClosureRecord(
                 c.getString(c.getColumnIndexOrThrow("month_key")), "شهري",
                 c.getDouble(c.getColumnIndexOrThrow("yer_in")), c.getDouble(c.getColumnIndexOrThrow("yer_out")),
@@ -518,7 +518,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun auditFor(operationId: Long): List<AuditEntry> {
         val result = mutableListOf<AuditEntry>()
-        readableDatabase.query("operation_audit", null, "operation_id=?", arrayOf(operationId.toString()),
+        database.query("operation_audit", null, "operation_id=?", arrayOf(operationId.toString()),
             null, null, "changed_at DESC").use { c ->
             while (c.moveToNext()) result += AuditEntry(
                 c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("operation_id")),
@@ -531,7 +531,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun editAuditFor(operationId: Long): List<EditAuditEntry> {
         val result = mutableListOf<EditAuditEntry>()
-        readableDatabase.query("operation_edit_audit", null, "operation_id=?", arrayOf(operationId.toString()),
+        database.query("operation_edit_audit", null, "operation_id=?", arrayOf(operationId.toString()),
             null, null, "changed_at DESC, id DESC").use { c ->
             while (c.moveToNext()) result += EditAuditEntry(
                 c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("operation_id")),
