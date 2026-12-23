@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
 private fun AlmalikExpressApp(database: LocalDatabase) {
     var operations by remember { mutableStateOf(database.listOperations()) }
     var showAdd by remember { mutableStateOf(false) }
+    var editingOperation by remember { mutableStateOf<MoneyOperation?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     fun reload() { operations = database.listOperations(); refresh++ }
 
@@ -42,7 +43,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     )) {
         Scaffold(
             floatingActionButton = {
-                FloatingActionButton(onClick = { showAdd = true }) { Text("+", fontSize = 26.sp) }
+                FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
             }
         ) { padding ->
             LazyColumn(
@@ -74,7 +75,8 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                             operation = op,
                             onDelivered = { database.updateStatus(op.id, "تم التسليم"); reload() },
                             onReview = { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
-                            onDuplicate = { database.updateStatus(op.id, "مكرر ملغي"); reload() }
+                            onDuplicate = { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                            onEdit = { editingOperation = op; showAdd = true }
                         )
                     }
                 }
@@ -89,11 +91,15 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
         }
         if (showAdd) {
             AddOperationDialog(
-                onDismiss = { showAdd = false },
+                initial = editingOperation,
+                onDismiss = { showAdd = false; editingOperation = null },
                 onSave = { direction, source, person, amount, currency, reference, note ->
-                    database.addOperation(direction, source, person, amount, currency, reference, "بانتظار التسليم", note)
+                    val existing = editingOperation
+                    if (existing == null) database.addOperation(direction, source, person, amount, currency, reference, "بانتظار التسليم", note)
+                    else database.updateOperation(existing.id, direction, source, person, amount, currency, reference, note)
                     reload()
                     showAdd = false
+                    editingOperation = null
                 }
             )
         }
@@ -126,7 +132,8 @@ private fun OperationCard(
     operation: MoneyOperation,
     onDelivered: () -> Unit,
     onReview: () -> Unit,
-    onDuplicate: () -> Unit
+    onDuplicate: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
@@ -143,7 +150,8 @@ private fun OperationCard(
             if (operation.note.isNotBlank()) Text(operation.note, fontSize = 12.sp)
             Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (operation.status != "مكرر ملغي") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onEdit) { Text("تعديل") }
                     if (operation.status != "تم التسليم") TextButton(onClick = onDelivered) { Text("تم التسليم") }
                     TextButton(onClick = onReview) { Text("مراجعة") }
                     TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
@@ -155,22 +163,23 @@ private fun OperationCard(
 
 @Composable
 private fun AddOperationDialog(
+    initial: MoneyOperation?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, Double, String, String, String) -> Unit
 ) {
-    var direction by remember { mutableStateOf("وارد") }
-    var source by remember { mutableStateOf("محفظة شلن") }
-    var person by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var currency by remember { mutableStateOf("YER") }
-    var reference by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var direction by remember(initial?.id) { mutableStateOf(initial?.direction ?: "وارد") }
+    var source by remember(initial?.id) { mutableStateOf(initial?.source ?: "محفظة شلن") }
+    var person by remember(initial?.id) { mutableStateOf(initial?.person ?: "") }
+    var amount by remember(initial?.id) { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var currency by remember(initial?.id) { mutableStateOf(initial?.currency ?: "YER") }
+    var reference by remember(initial?.id) { mutableStateOf(initial?.reference ?: "") }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
     var error by remember { mutableStateOf("") }
     val sources = listOf("محفظة شلن", "بنك القطيبي", "بنك الكريمي")
     val currencies = listOf("YER", "SAR", "USD")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة عملية") },
+        title = { Text(if (initial == null) "إضافة عملية" else "تعديل العملية") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
