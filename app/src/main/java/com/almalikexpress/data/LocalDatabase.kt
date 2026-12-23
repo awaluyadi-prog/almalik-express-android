@@ -2,8 +2,10 @@ package com.almalikexpress.data
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import net.sqlcipher.database.SQLiteDatabase
+import net.sqlcipher.database.SQLiteOpenHelper
+import com.almalikexpress.security.SecureDatabaseKey
+import java.io.File
 
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
@@ -31,7 +33,110 @@ data class ClosureRecord(
     val duplicateCount: Int, val closedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 6) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 6) {
+    private val database: SQLiteDatabase
+
+    init {
+        SQLiteDatabase.loadLibs(context)
+        val passphrase = SecureDatabaseKey.getOrCreate(context)
+        migrateLegacyDatabase(context, passphrase)
+        database = getWritableDatabase(passphrase)
+    }
+
+    private fun migrateLegacyDatabase(context: Context, passphrase: String) {
+        val legacy = context.getDatabasePath(LEGACY_DATABASE_NAME)
+        val secure = context.getDatabasePath(SECURE_DATABASE_NAME)
+        val temporary = context.getDatabasePath(MIGRATING_DATABASE_NAME)
+
+        fun verifyEncrypted(file: File): Boolean {
+            if (!file.exists() || file.length() == 0L) return false
+            return try {
+                val candidate = SQLiteDatabase.openDatabase(
+                    file.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READWRITE
+                )
+                try {
+                    candidate.rawQuery(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name='operations'",
+                        null
+                    ).use { it.moveToFirst() }
+                } finally {
+                    candidate.close()
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        // A completed migration may have been interrupted only while deleting the old plaintext file.
+        if (secure.exists()) {
+            check(verifyEncrypted(secure)) {
+                "تعذر فتح قاعدة البيانات المشفرة. لم يتم حذف قاعدة البيانات القديمة."
+            }
+            if (legacy.exists()) {
+                check(context.deleteDatabase(LEGACY_DATABASE_NAME) || !legacy.exists()) {
+                    "تم فتح قاعدة البيانات المشفرة، لكن تعذر حذف النسخة القديمة غير المشفرة."
+                }
+            }
+            return
+        }
+
+        if (!legacy.exists()) return
+
+        // A temporary file makes migration restartable; the plaintext original stays untouched until verification.
+        context.deleteDatabase(MIGRATING_DATABASE_NAME)
+        try {
+            val source = SQLiteDatabase.openDatabase(
+                legacy.absolutePath, "", null, SQLiteDatabase.OPEN_READWRITE
+            )
+            val oldVersion: Int
+            try {
+                oldVersion = source.version
+                val targetPath = temporary.absolutePath.replace("'", "''")
+                val safePassphrase = passphrase.replace("'", "''")
+                source.rawExecSQL(
+                    "ATTACH DATABASE '$targetPath' AS encrypted KEY '$safePassphrase'"
+                )
+                try {
+                    source.rawExecSQL("SELECT sqlcipher_export('encrypted')")
+                } finally {
+                    source.rawExecSQL("DETACH DATABASE encrypted")
+                }
+            } finally {
+                source.close()
+            }
+
+            check(verifyEncrypted(temporary)) {
+                "فشل التحقق من قاعدة البيانات بعد التشفير."
+            }
+            val encrypted = SQLiteDatabase.openDatabase(
+                temporary.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                encrypted.version = oldVersion
+            } finally {
+                encrypted.close()
+            }
+
+            check(temporary.renameTo(secure)) {
+                "تعذر تثبيت قاعدة البيانات المشفرة؛ بقيت البيانات القديمة كما هي."
+            }
+            check(context.deleteDatabase(LEGACY_DATABASE_NAME) || !legacy.exists()) {
+                "تم تشفير قاعدة البيانات، لكن تعذر حذف النسخة القديمة غير المشفرة."
+            }
+        } catch (error: Exception) {
+            if (temporary.exists()) context.deleteDatabase(MIGRATING_DATABASE_NAME)
+            throw IllegalStateException(
+                "تعذر تشفير قاعدة البيانات القديمة. لم نحذف ملف البيانات الأصلي.",
+                error
+            )
+        }
+    }
+
+    companion object {
+        private const val LEGACY_DATABASE_NAME = "almalik_express.db"
+        private const val SECURE_DATABASE_NAME = "almalik_express_secure.db"
+        private const val MIGRATING_DATABASE_NAME = "almalik_express_migrating.db"
+    }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE operations (
@@ -136,7 +241,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
 
     fun isTodayClosed(): Boolean {
         val key = dayKey(System.currentTimeMillis())
-        readableDatabase.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
+        database.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
             return it.moveToFirst()
         }
     }
@@ -144,7 +249,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
     fun closeToday(): String {
         val (start, end) = dayBounds()
         val key = dayKey(start)
-        val db = writableDatabase
+        val db = database
         db.beginTransaction()
         try {
             db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
