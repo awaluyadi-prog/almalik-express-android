@@ -33,6 +33,8 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var operations by remember { mutableStateOf(database.listOperations()) }
     var showAdd by remember { mutableStateOf(false) }
     var editingOperation by remember { mutableStateOf<MoneyOperation?>(null) }
+    var auditOperation by remember { mutableStateOf<MoneyOperation?>(null) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var refresh by remember { mutableIntStateOf(0) }
     fun reload() { operations = database.listOperations(); refresh++ }
 
@@ -58,6 +60,16 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 item { SummaryCard(operations) }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("المحدد: ${selectedIds.size}", color = MaterialTheme.colorScheme.primary)
+                        TextButton(enabled = selectedIds.isNotEmpty(), onClick = {
+                            selectedIds.forEach { database.updateStatus(it, "تم التسليم") }
+                            selectedIds = emptySet()
+                            reload()
+                        }) { Text("اعتماد تسليم المحدد") }
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("سجل العمليات", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text("${operations.size} عملية", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -76,7 +88,10 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                             onDelivered = { database.updateStatus(op.id, "تم التسليم"); reload() },
                             onReview = { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
                             onDuplicate = { database.updateStatus(op.id, "مكرر ملغي"); reload() },
-                            onEdit = { editingOperation = op; showAdd = true }
+                            onEdit = { editingOperation = op; showAdd = true },
+                            selected = selectedIds.contains(op.id),
+                            onSelect = { checked -> selectedIds = if (checked) selectedIds + op.id else selectedIds - op.id },
+                            onAudit = { auditOperation = op }
                         )
                     }
                 }
@@ -88,6 +103,9 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     )
                 }
             }
+        }
+        if (auditOperation != null) {
+            AuditDialog(entries = database.auditFor(auditOperation!!.id), onDismiss = { auditOperation = null })
         }
         if (showAdd) {
             AddOperationDialog(
@@ -133,15 +151,21 @@ private fun OperationCard(
     onDelivered: () -> Unit,
     onReview: () -> Unit,
     onDuplicate: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    selected: Boolean,
+    onSelect: (Boolean) -> Unit,
+    onAudit: () -> Unit
 ) {
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
     }
     Card {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(operation.source, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = selected, onCheckedChange = onSelect)
+                    Text(operation.source, fontWeight = FontWeight.Bold)
+                }
                 Text(operation.status, color = if (operation.status == "تم التسليم") Color(0xFF18794E) else MaterialTheme.colorScheme.primary)
             }
             Text("${operation.direction} • ${operation.person}", fontSize = 15.sp)
@@ -152,6 +176,7 @@ private fun OperationCard(
             if (operation.status != "مكرر ملغي") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onEdit) { Text("تعديل") }
+                    TextButton(onClick = onAudit) { Text("السجل") }
                     if (operation.status != "تم التسليم") TextButton(onClick = onDelivered) { Text("تم التسليم") }
                     TextButton(onClick = onReview) { Text("مراجعة") }
                     TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
@@ -159,6 +184,21 @@ private fun OperationCard(
             }
         }
     }
+}
+
+@Composable
+private fun AuditDialog(entries: List<com.almalikexpress.data.AuditEntry>, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("سجل مراجعة العملية") }, text = {
+        if (entries.isEmpty()) Text("لا توجد تغييرات مسجلة على حالة هذه العملية.")
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            entries.forEach { entry ->
+                val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(entry.changedAt))
+                Text("\u0024{entry.oldStatus} ← \u0024{entry.newStatus}")
+                Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Divider()
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
 }
 
 @Composable
