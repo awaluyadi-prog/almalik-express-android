@@ -6,6 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -31,7 +32,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle --no-daemon --console=plain --stacktrace assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: almalik-express-debug-apk
