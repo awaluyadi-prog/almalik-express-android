@@ -105,7 +105,11 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
             }
         }
         if (auditOperation != null) {
-            AuditDialog(entries = database.auditFor(auditOperation!!.id), onDismiss = { auditOperation = null })
+            AuditDialog(
+                entries = database.auditFor(auditOperation!!.id),
+                edits = database.editAuditFor(auditOperation!!.id),
+                onDismiss = { auditOperation = null }
+            )
         }
         if (showAdd) {
             AddOperationDialog(
@@ -187,13 +191,26 @@ private fun OperationCard(
 }
 
 @Composable
-private fun AuditDialog(entries: List<com.almalikexpress.data.AuditEntry>, onDismiss: () -> Unit) {
+private fun AuditDialog(
+    entries: List<com.almalikexpress.data.AuditEntry>,
+    edits: List<com.almalikexpress.data.EditAuditEntry>,
+    onDismiss: () -> Unit
+) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("سجل مراجعة العملية") }, text = {
-        if (entries.isEmpty()) Text("لا توجد تغييرات مسجلة على حالة هذه العملية.")
+        if (entries.isEmpty() && edits.isEmpty()) Text("لا توجد تغييرات مسجلة على هذه العملية.")
         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (entries.isNotEmpty()) Text("تغييرات الحالة", fontWeight = FontWeight.Bold)
             entries.forEach { entry ->
                 val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(entry.changedAt))
-                Text("\u0024{entry.oldStatus} ← \u0024{entry.newStatus}")
+                Text("${entry.oldStatus} ← ${entry.newStatus}")
+                Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Divider()
+            }
+            if (edits.isNotEmpty()) Text("تعديلات البيانات", fontWeight = FontWeight.Bold)
+            edits.forEach { edit ->
+                val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(edit.changedAt))
+                Text(edit.fieldName, fontWeight = FontWeight.Medium)
+                Text("${edit.oldValue} ← ${edit.newValue}", fontSize = 12.sp)
                 Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Divider()
             }
