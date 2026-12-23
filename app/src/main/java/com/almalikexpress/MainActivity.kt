@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.almalikexpress.data.ClosureRecord
 import com.almalikexpress.data.LocalDatabase
 import com.almalikexpress.data.MoneyOperation
 import java.text.SimpleDateFormat
@@ -54,6 +55,8 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var showCloseConfirmation by remember { mutableStateOf(false) }
     var closeMessage by remember { mutableStateOf("") }
     fun reload() { operations = database.listOperations(); refresh++ }
+    val dailyClosures = remember(refresh) { database.listDailyClosures() }
+    val monthlyClosures = remember(refresh) { database.listMonthlyClosures() }
 
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Color(0xFF174A73),
@@ -76,6 +79,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 }
                 item { SummaryCard(operations) }
                 item { PeriodReportCard(operations) }
+                item { ClosureArchiveCard(dailyClosures, monthlyClosures) }
                 item {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,6 +254,42 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     }
 }
 
+@Composable
+private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<ClosureRecord>) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("أرشيف الإقفالات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (daily.isEmpty() && monthly.isEmpty()) Text("لا توجد كشوف مقفلة حتى الآن.")
+            if (daily.isNotEmpty()) {
+                Text("الكشوف اليومية (" + daily.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                daily.forEach { ClosureRecordCard(it) }
+            }
+            if (monthly.isNotEmpty()) {
+                Text("الكشوف الشهرية (" + monthly.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                monthly.forEach { ClosureRecordCard(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClosureRecordCard(record: ClosureRecord) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(record.periodKey, fontWeight = FontWeight.Bold)
+                Text("مقفل", color = Color(0xFF18794E), fontSize = 12.sp)
+            }
+            listOf("YER" to (record.yerIn to record.yerOut), "SAR" to (record.sarIn to record.sarOut), "USD" to (record.usdIn to record.usdOut)).forEach { (currency, totals) ->
+                Text(currency + "  •  وارد: " + money(totals.first) + "  •  صادر: " + money(totals.second), fontSize = 12.sp)
+            }
+            Text("العمليات: " + record.operationCount + "  •  تم التسليم: " + record.deliveredCount + "  •  بانتظار التسليم: " + record.pendingCount, fontSize = 11.sp)
+            if (record.reviewCount > 0 || record.duplicateCount > 0) Text("مراجعة: " + record.reviewCount + "  •  مكرر ملغي: " + record.duplicateCount, fontSize = 11.sp)
+            Text("وقت الإقفال: " + SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(record.closedAt)), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
 @Composable
 private fun SummaryCard(operations: List<MoneyOperation>) {
     val active = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
