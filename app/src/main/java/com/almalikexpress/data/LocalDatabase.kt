@@ -21,7 +21,7 @@ data class EditAuditEntry(
     val oldValue: String, val newValue: String, val changedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 5) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE operations (
@@ -37,6 +37,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         createAuditTable(db)
         createEditAuditTable(db)
         createDailyClosuresTable(db)
+        createMonthlyClosuresTable(db)
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -88,6 +89,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         if (oldVersion < 3) createEditAuditTable(db)
         if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
         if (oldVersion < 5) createDailyClosuresTable(db)
+        if (oldVersion < 6) createMonthlyClosuresTable(db)
     }
 
     private fun dayBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
@@ -168,15 +170,94 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         }
         return timestamp?.let { value ->
             val key = dayKey(value)
-            db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use { it.moveToFirst() }
+            val dayClosed = db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use { it.moveToFirst() }
+            dayClosed || isMonthClosed(db, value)
         } ?: true
+    }
+
+    private fun monthBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = timestamp
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val start = cal.timeInMillis
+        cal.add(java.util.Calendar.MONTH, 1)
+        return start to cal.timeInMillis
+    }
+
+    private fun monthKey(timestamp: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date(timestamp))
+
+    fun isCurrentMonthClosed(): Boolean {
+        val key = monthKey(System.currentTimeMillis())
+        readableDatabase.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
+            return it.moveToFirst()
+        }
+    }
+
+    fun closeCurrentMonth(): String {
+        val (start, end) = monthBounds()
+        val key = monthKey(start)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
+                if (it.moveToFirst()) return "already_closed"
+            }
+            val rows = mutableListOf<MoneyOperation>()
+            db.query("operations", null, "created_at>=? AND created_at<?", arrayOf(start.toString(), end.toString()), null, null, null).use { cursor ->
+                while (cursor.moveToNext()) rows += MoneyOperation(
+                    cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("direction")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("source")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("person")),
+                    cursor.getDouble(cursor.getColumnIndexOrThrow("amount")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("currency")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("reference")),
+                    cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("status")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("note")),
+                    if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
+                )
+            }
+            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val valid = rows.filter { it.status != "مكرر ملغي" }
+            fun total(currency: String, direction: String): Double =
+                valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
+            db.insertOrThrow("monthly_closures", null, ContentValues().apply {
+                put("month_key", key)
+                put("yer_in", total("YER", "وارد")); put("yer_out", total("YER", "صادر"))
+                put("sar_in", total("SAR", "وارد")); put("sar_out", total("SAR", "صادر"))
+                put("usd_in", total("USD", "وارد")); put("usd_out", total("USD", "صادر"))
+                put("operation_count", valid.size)
+                put("delivered_count", valid.count { it.status == "تم التسليم" })
+                put("pending_count", valid.count { it.status == "بانتظار التسليم" })
+                put("duplicate_count", rows.count { it.status == "مكرر ملغي" })
+                put("closed_at", System.currentTimeMillis())
+            })
+            db.setTransactionSuccessful()
+            return "closed"
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun isMonthClosed(db: SQLiteDatabase, timestamp: Long): Boolean {
+        val key = monthKey(timestamp)
+        db.query("monthly_closures", arrayOf("month_key"), "month_key=?", arrayOf(key), null, null, null).use {
+            return it.moveToFirst()
+        }
     }
 
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
         currency: String, reference: String, status: String, note: String
     ): Long {
-        if (isTodayClosed()) throw IllegalStateException("اليوم مقفل ولا يمكن إضافة عمليات جديدة.")
+        if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
         val values = ContentValues().apply {
             put("direction", direction); put("source", source); put("person", person)
             put("amount", amount); put("currency", currency); put("reference", reference)
