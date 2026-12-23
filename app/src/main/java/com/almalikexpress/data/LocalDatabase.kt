@@ -16,7 +16,12 @@ data class AuditEntry(
     val newStatus: String, val changedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 2) {
+data class EditAuditEntry(
+    val id: Long, val operationId: Long, val fieldName: String,
+    val oldValue: String, val newValue: String, val changedAt: Long
+)
+
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE operations (
@@ -30,6 +35,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         db.execSQL("CREATE INDEX operations_reference_idx ON operations(source, reference)")
         db.execSQL("CREATE INDEX operations_created_idx ON operations(created_at)")
         createAuditTable(db)
+        createEditAuditTable(db)
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -45,8 +51,23 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         """.trimIndent())
     }
 
+    private fun createEditAuditTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS operation_edit_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                operation_id INTEGER NOT NULL,
+                field_name TEXT NOT NULL,
+                old_value TEXT NOT NULL,
+                new_value TEXT NOT NULL,
+                changed_at INTEGER NOT NULL,
+                FOREIGN KEY(operation_id) REFERENCES operations(id)
+            )
+        """.trimIndent())
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAuditTable(db)
+        if (oldVersion < 3) createEditAuditTable(db)
     }
 
     fun addOperation(
@@ -81,10 +102,41 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
     }
 
     fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String) {
-        writableDatabase.update("operations", ContentValues().apply {
-            put("direction", direction); put("source", source); put("person", person)
-            put("amount", amount); put("currency", currency); put("reference", reference); put("note", note)
-        }, "id=?", arrayOf(id.toString()))
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val old = ContentValues()
+            db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"),
+                "id=?", arrayOf(id.toString()), null, null, null).use { c ->
+                if (!c.moveToFirst()) return
+                for (i in 0 until c.columnCount) old.put(c.getColumnName(i), c.getString(i))
+            }
+            val next = linkedMapOf(
+                "direction" to direction, "source" to source, "person" to person,
+                "amount" to amount.toString(), "currency" to currency,
+                "reference" to reference, "note" to note
+            )
+            val labels = mapOf(
+                "direction" to "نوع العملية", "source" to "المصدر", "person" to "الاسم",
+                "amount" to "المبلغ", "currency" to "العملة", "reference" to "رقم الحوالة",
+                "note" to "الملاحظات"
+            )
+            val now = System.currentTimeMillis()
+            next.forEach { (field, value) ->
+                val before = old.getAsString(field) ?: ""
+                if (before != value) db.insertOrThrow("operation_edit_audit", null, ContentValues().apply {
+                    put("operation_id", id); put("field_name", labels[field] ?: field)
+                    put("old_value", before); put("new_value", value); put("changed_at", now)
+                })
+            }
+            db.update("operations", ContentValues().apply {
+                put("direction", direction); put("source", source); put("person", person)
+                put("amount", amount); put("currency", currency); put("reference", reference); put("note", note)
+            }, "id=?", arrayOf(id.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun updateStatus(id: Long, status: String) {
@@ -110,16 +162,25 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
 
     fun auditFor(operationId: Long): List<AuditEntry> {
         val result = mutableListOf<AuditEntry>()
-        readableDatabase.query(
-            "operation_audit", null, "operation_id=?", arrayOf(operationId.toString()),
-            null, null, "changed_at DESC"
-        ).use { c ->
+        readableDatabase.query("operation_audit", null, "operation_id=?", arrayOf(operationId.toString()),
+            null, null, "changed_at DESC").use { c ->
             while (c.moveToNext()) result += AuditEntry(
-                c.getLong(c.getColumnIndexOrThrow("id")),
-                c.getLong(c.getColumnIndexOrThrow("operation_id")),
-                c.getString(c.getColumnIndexOrThrow("old_status")),
-                c.getString(c.getColumnIndexOrThrow("new_status")),
+                c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("operation_id")),
+                c.getString(c.getColumnIndexOrThrow("old_status")), c.getString(c.getColumnIndexOrThrow("new_status")),
                 c.getLong(c.getColumnIndexOrThrow("changed_at"))
+            )
+        }
+        return result
+    }
+
+    fun editAuditFor(operationId: Long): List<EditAuditEntry> {
+        val result = mutableListOf<EditAuditEntry>()
+        readableDatabase.query("operation_edit_audit", null, "operation_id=?", arrayOf(operationId.toString()),
+            null, null, "changed_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) result += EditAuditEntry(
+                c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("operation_id")),
+                c.getString(c.getColumnIndexOrThrow("field_name")), c.getString(c.getColumnIndexOrThrow("old_value")),
+                c.getString(c.getColumnIndexOrThrow("new_value")), c.getLong(c.getColumnIndexOrThrow("changed_at"))
             )
         }
         return result
