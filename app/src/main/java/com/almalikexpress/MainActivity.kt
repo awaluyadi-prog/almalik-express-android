@@ -185,228 +185,139 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
     }
 }
 
+
 @Composable
 private fun MainDashboard(database: LocalDatabase) {
-    var operations by remember { mutableStateOf(database.listOperations()) }
-    var showAdd by remember { mutableStateOf(false) }
-    var editingOperation by remember { mutableStateOf<MoneyOperation?>(null) }
-    var auditOperation by remember { mutableStateOf<MoneyOperation?>(null) }
-    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var rows by remember { mutableStateOf(database.listOperations()) }
+    var page by remember { mutableStateOf("الرئيسية") }
+    var add by remember { mutableStateOf(false) }
+    var addDirection by remember { mutableStateOf("وارد") }
+    var editing by remember { mutableStateOf<MoneyOperation?>(null) }
+    var audit by remember { mutableStateOf<MoneyOperation?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    var searchText by remember { mutableStateOf("") }
-    var sourceFilter by remember { mutableStateOf("الكل") }
-    var directionFilter by remember { mutableStateOf("الكل") }
-    var statusFilter by remember { mutableStateOf("الكل") }
-    val filteredOperations = operations.filter { op ->
-        val q = searchText.trim().lowercase(Locale.getDefault())
-        (q.isBlank() || op.person.lowercase(Locale.getDefault()).contains(q) || op.reference.lowercase(Locale.getDefault()).contains(q) || op.amount.toString().contains(q)) &&
-        (sourceFilter == "الكل" || op.source == sourceFilter) &&
-        (directionFilter == "الكل" || op.direction == directionFilter) &&
-        (statusFilter == "الكل" || op.status == statusFilter)
-    }
     var todayClosed by remember { mutableStateOf(database.isTodayClosed()) }
     var monthClosed by remember { mutableStateOf(database.isCurrentMonthClosed()) }
-    var showMonthCloseConfirmation by remember { mutableStateOf(false) }
-    var monthCloseMessage by remember { mutableStateOf("") }
-    var showCloseConfirmation by remember { mutableStateOf(false) }
-    var closeMessage by remember { mutableStateOf("") }
-    fun reload() { operations = database.listOperations(); refresh++ }
-    val dailyClosures = remember(refresh) { database.listDailyClosures() }
-    val monthlyClosures = remember(refresh) { database.listMonthlyClosures() }
-
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF174A73),
-        secondary = Color(0xFFC49A35),
-        background = Color(0xFFF5F7FA)
-    )) {
-        Scaffold(
-            floatingActionButton = {
-                if (!todayClosed && !monthClosed) FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
+    var confirmDay by remember { mutableStateOf(false) }
+    var confirmMonth by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    fun reload() { rows = database.listOperations(); refresh++ }
+    val daily = remember(refresh) { database.listDailyClosures() }
+    val monthly = remember(refresh) { database.listMonthlyClosures() }
+    val visible = rows.filter { (page != "الوارد" || it.direction == "وارد") && (page != "الصادر" || it.direction == "صادر") }
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174A73), secondary = Color(0xFFC49A35), background = Color(0xFFF5F7FA))) {
+        Scaffold(floatingActionButton = {
+            if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
+                if (!todayClosed && !monthClosed) FloatingActionButton(onClick = {
+                    editing = null; addDirection = if (page == "الصادر") "صادر" else "وارد"; add = true
+                }) { Text("+", fontSize = 26.sp) }
             }
-        ) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 20.dp, bottom = 90.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("سجل العمليات المالية المحلي", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                item { SummaryCard(operations) }
-                item { PeriodReportCard(operations) }
-                item { ClosureArchiveCard(dailyClosures, monthlyClosures) }
-                item {
-                    Card {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("الإقفال الشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            if (monthClosed) {
-                                Text("تم إقفال هذا الشهر. لا يمكن تعديل عملياته مباشرة.", color = Color(0xFF18794E))
-                            } else {
-                                Text("يتاح الإقفال في آخر يوم من الشهر، بعد مراجعة العمليات غير المكتملة.")
-                                Button(onClick = { showMonthCloseConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("مراجعة وإقفال الشهر")
-                                }
-                            }
-                            if (monthCloseMessage.isNotBlank()) Text(monthCloseMessage, color = if (monthClosed) Color(0xFF18794E) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                        }
-                    }
-                }
-                item {
-                    Card {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("الإقفال اليومي", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            if (todayClosed) {
-                                Text("تم إقفال هذا اليوم. العمليات محفوظة ولا يمكن تعديلها مباشرة.", color = Color(0xFF18794E))
-                            } else {
-                                Text("راجع عمليات اليوم والعمليات التي تحتاج مراجعة قبل الإقفال.")
-                                Button(onClick = { showCloseConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("مراجعة وإقفال اليوم")
-                                }
-                            }
-                            if (closeMessage.isNotBlank()) Text(closeMessage, color = if (todayClosed) Color(0xFF18794E) else MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                        }
-                    }
-                }
+        }) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 90.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("المحدد: ${selectedIds.size}", color = MaterialTheme.colorScheme.primary)
-                        TextButton(enabled = selectedIds.isNotEmpty(), onClick = {
-                            operations.filter { selectedIds.contains(it.id) && it.status == "بانتظار التسليم" }.forEach { database.updateStatus(it.id, "تم التسليم") }
-                            selectedIds = emptySet()
-                            reload()
-                        }) { Text("اعتماد تسليم المحدد") }
+                        Column {
+                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (page != "الرئيسية") TextButton(onClick = { page = "الرئيسية" }) { Text("الرئيسية") }
                     }
                 }
-                item {
-                    Card {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("البحث والتصفية", fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم أو رقم حوالة أو مبلغ") }, singleLine = true)
-                            Text("المصدر")
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("الكل", "محفظة شلن", "بنك القطيبي", "بنك الكريمي").forEach { value ->
-                                    FilterChip(selected = sourceFilter == value, onClick = { sourceFilter = value }, label = { Text(value, fontSize = 10.sp) })
-                                }
-                            }
-                            Text("النوع")
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("الكل", "وارد", "صادر").forEach { value ->
-                                    FilterChip(selected = directionFilter == value, onClick = { directionFilter = value }, label = { Text(value) })
-                                }
-                            }
-                            Text("الحالة")
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                listOf("الكل", "بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي").chunked(3).forEach { group ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        group.forEach { value ->
-                                            FilterChip(selected = statusFilter == value, onClick = { statusFilter = value }, label = { Text(value, fontSize = 10.sp) })
-                                        }
+                if (page == "الرئيسية") {
+                    item { SummaryCard(rows) }
+                    item {
+                        Text("تسجيل العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { page = "الوارد" }, modifier = Modifier.weight(1f)) { Text("↓  إدخال وارد") }
+                            Button(onClick = { page = "الصادر" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3D35))) { Text("↑  تسجيل صادر") }
+                        }
+                    }
+                    item {
+                        Text("الأقسام", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("سجل العمليات", "التقارير", "الأرشيف", "الإقفالات", "الإشعارات").forEach { name ->
+                                Card(onClick = { page = name }) {
+                                    Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(name, fontWeight = FontWeight.SemiBold)
+                                        Text("‹", color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
-                            Text("النتائج: ${filteredOperations.size}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                }
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("سجل العمليات", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("${filteredOperations.size} عملية", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    item {
+                        Text("آخر العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        rows.take(3).forEach { op ->
+                            OperationCard(op,
+                                { database.updateStatus(op.id, "تم التسليم"); reload() },
+                                { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
+                                { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                                { editing = op; addDirection = op.direction; add = true },
+                                false, {}, { audit = op })
+                        }
+                        if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
                     }
                 }
-                if (filteredOperations.isEmpty()) {
+                if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
+                    item { Text(if (page == "الوارد") "سجل الوارد" else if (page == "الصادر") "سجل الصادر" else "جميع العمليات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                    if (visible.isEmpty()) item { Text("لا توجد عمليات في هذا القسم.") }
+                    else items(visible, key = { it.id }) { op ->
+                        OperationCard(op,
+                            { database.updateStatus(op.id, "تم التسليم"); reload() },
+                            { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
+                            { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                            { editing = op; addDirection = op.direction; add = true },
+                            false, {}, { audit = op })
+                    }
+                }
+                if (page == "التقارير") item { PeriodReportCard(rows) }
+                if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly) }
+                if (page == "الإقفالات") {
                     item {
-                        Card { Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("لا توجد عمليات مسجلة")
-                            Text("اضغط + لإضافة أول عملية يدوياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("الإقفال اليومي", fontWeight = FontWeight.Bold)
+                            Text(if (todayClosed) "تم إقفال اليوم." else "راجع عمليات اليوم قبل الإقفال.")
+                            if (!todayClosed) Button(onClick = { confirmDay = true }) { Text("مراجعة وإقفال اليوم") }
+                            Text(message)
                         } }
                     }
-                } else {
-                    items(filteredOperations, key = { it.id }) { op ->
-                        OperationCard(
-                            operation = op,
-                            onDelivered = { database.updateStatus(op.id, "تم التسليم"); reload() },
-                            onReview = { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
-                            onDuplicate = { database.updateStatus(op.id, "مكرر ملغي"); reload() },
-                            onEdit = { editingOperation = op; showAdd = true },
-                            selected = selectedIds.contains(op.id),
-                            onSelect = { checked -> selectedIds = if (checked) selectedIds + op.id else selectedIds - op.id },
-                            onAudit = { auditOperation = op }
-                        )
+                    item {
+                        Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("الإقفال الشهري", fontWeight = FontWeight.Bold)
+                            Text(if (monthClosed) "تم إقفال الشهر." else "الإقفال متاح في آخر يوم من الشهر.")
+                            if (!monthClosed) Button(onClick = { confirmMonth = true }) { Text("مراجعة وإقفال الشهر") }
+                        } }
                     }
                 }
-                item {
-                    Text(
-                        "البيانات محفوظة على هذا الهاتف فقط. قراءة إشعارات التطبيقات البنكية لم تُفعّل بعد.",
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp
-                    )
+                if (page == "الإشعارات") item {
+                    val key = "enabled_notification_listeners"
+                    val component = context.packageName + "/com.almalikexpress.notifications.BankNotificationListener"
+                    val enabled = android.provider.Settings.Secure.getString(context.contentResolver, key)?.contains(component) == true
+                    Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
+                        Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
+                        Text("استخراج بيانات شلن والقطيبي والكريمي لم يُفعّل بعد، ويحتاج اختبار إشعاراتها الحقيقية.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    } }
                 }
             }
         }
-        if (showMonthCloseConfirmation) {
-            AlertDialog(
-                onDismissRequest = { showMonthCloseConfirmation = false },
-                title = { Text("تأكيد الإقفال الشهري") },
-                text = { Text("سيتم حفظ إجماليات الشهر لكل عملة وعدد العمليات وحالات التسليم، ثم منع تعديل عملياته. راجع العمليات التي تحتاج مراجعة أولاً. هل تريد المتابعة؟") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showMonthCloseConfirmation = false
-                        when (database.closeCurrentMonth()) {
-                            "closed" -> { monthClosed = true; monthCloseMessage = "تم حفظ كشف الشهر وإقفاله." }
-                            "already_closed" -> { monthClosed = true; monthCloseMessage = "هذا الشهر مقفل بالفعل." }
-                            "needs_review" -> monthCloseMessage = "لا يمكن الإقفال: توجد عمليات تحتاج مراجعة."
-                            "month_not_ended" -> monthCloseMessage = "الإقفال الشهري متاح في آخر يوم من الشهر فقط."
-                            else -> monthCloseMessage = "تعذر إقفال الشهر."
-                        }
-                        reload()
-                    }) { Text("تأكيد الإقفال") }
-                },
-                dismissButton = { TextButton(onClick = { showMonthCloseConfirmation = false }) { Text("رجوع") } }
-            )
-        }
-        if (showCloseConfirmation) {
-            AlertDialog(
-                onDismissRequest = { showCloseConfirmation = false },
-                title = { Text("تأكيد الإقفال اليومي") },
-                text = { Text("سيتم حفظ إجماليات اليوم ومنع التعديل المباشر على عملياته. لا يمكن التراجع عن الإقفال من داخل التطبيق. هل تريد المتابعة؟") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showCloseConfirmation = false
-                        when (database.closeToday()) {
-                            "closed" -> { todayClosed = true; closeMessage = "تم حفظ كشف اليوم وإقفاله بنجاح." }
-                            "already_closed" -> { todayClosed = true; closeMessage = "هذا اليوم مقفل بالفعل." }
-                            "needs_review" -> closeMessage = "لا يمكن الإقفال: توجد عمليات تحتاج مراجعة. عالجها أولاً."
-                            else -> closeMessage = "تعذر إقفال اليوم. حاول بعد مراجعة البيانات."
-                        }
-                        reload()
-                    }) { Text("تأكيد الإقفال") }
-                },
-                dismissButton = { TextButton(onClick = { showCloseConfirmation = false }) { Text("رجوع") } }
-            )
-        }
-        if (auditOperation != null) {
-            AuditDialog(
-                entries = database.auditFor(auditOperation!!.id),
-                edits = database.editAuditFor(auditOperation!!.id),
-                onDismiss = { auditOperation = null }
-            )
-        }
-        if (showAdd) {
-            AddOperationDialog(
-                initial = editingOperation,
-                onDismiss = { showAdd = false; editingOperation = null },
-                onSave = { direction, source, person, amount, currency, reference, note ->
-                    val existing = editingOperation
-                    if (existing == null) database.addOperation(direction, source, person, amount, currency, reference, "بانتظار التسليم", note)
-                    else database.updateOperation(existing.id, direction, source, person, amount, currency, reference, note)
-                    reload()
-                    showAdd = false
-                    editingOperation = null
-                }
-            )
-        }
+        if (confirmDay) AlertDialog(onDismissRequest = { confirmDay = false }, title = { Text("إقفال اليوم") }, text = { Text("هل تريد حفظ كشف اليوم وإقفاله؟") },
+            confirmButton = { TextButton(onClick = { confirmDay = false; val r = database.closeToday(); todayClosed = r == "closed" || r == "already_closed"; message = when(r) { "closed" -> "تم إقفال اليوم."; "already_closed" -> "اليوم مقفل بالفعل."; "needs_review" -> "توجد عمليات تحتاج مراجعة."; else -> "تعذر الإقفال." }; reload() }) { Text("تأكيد") } },
+            dismissButton = { TextButton(onClick = { confirmDay = false }) { Text("إلغاء") } })
+        if (confirmMonth) AlertDialog(onDismissRequest = { confirmMonth = false }, title = { Text("إقفال الشهر") }, text = { Text("هل تريد حفظ كشف الشهر وإقفاله؟") },
+            confirmButton = { TextButton(onClick = { confirmMonth = false; val r = database.closeCurrentMonth(); monthClosed = r == "closed" || r == "already_closed"; message = when(r) { "closed" -> "تم إقفال الشهر."; "already_closed" -> "الشهر مقفل بالفعل."; "needs_review" -> "توجد عمليات تحتاج مراجعة."; "month_not_ended" -> "الإقفال متاح في آخر يوم من الشهر."; else -> "تعذر الإقفال." }; reload() }) { Text("تأكيد") } },
+            dismissButton = { TextButton(onClick = { confirmMonth = false }) { Text("إلغاء") } })
+        if (audit != null) AuditDialog(database.auditFor(audit!!.id), database.editAuditFor(audit!!.id)) { audit = null }
+        if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
+            onDismiss = { add = false; editing = null },
+            onSave = { d, src, person, amount, currency, ref, note ->
+                if (editing == null) database.addOperation(d, src, person, amount, currency, ref, "بانتظار التسليم", note)
+                else database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note)
+                add = false; editing = null; reload()
+            })
     }
 }
 
@@ -571,10 +482,11 @@ private fun AuditDialog(
 @Composable
 private fun AddOperationDialog(
     initial: MoneyOperation?,
+    defaultDirection: String = "وارد",
     onDismiss: () -> Unit,
     onSave: (String, String, String, Double, String, String, String) -> Unit
 ) {
-    var direction by remember(initial?.id) { mutableStateOf(initial?.direction ?: "وارد") }
+    var direction by remember(initial?.id, defaultDirection) { mutableStateOf(initial?.direction ?: defaultDirection) }
     var source by remember(initial?.id) { mutableStateOf(initial?.source ?: "محفظة شلن") }
     var person by remember(initial?.id) { mutableStateOf(initial?.person ?: "") }
     var amount by remember(initial?.id) { mutableStateOf(initial?.amount?.toString() ?: "") }
