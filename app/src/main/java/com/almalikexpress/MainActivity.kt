@@ -36,6 +36,9 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var auditOperation by remember { mutableStateOf<MoneyOperation?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var refresh by remember { mutableIntStateOf(0) }
+    var todayClosed by remember { mutableStateOf(database.isTodayClosed()) }
+    var showCloseConfirmation by remember { mutableStateOf(false) }
+    var closeMessage by remember { mutableStateOf("") }
     fun reload() { operations = database.listOperations(); refresh++ }
 
     MaterialTheme(colorScheme = lightColorScheme(
@@ -45,7 +48,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     )) {
         Scaffold(
             floatingActionButton = {
-                FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
+                if (!todayClosed) FloatingActionButton(onClick = { editingOperation = null; showAdd = true }) { Text("+", fontSize = 26.sp) }
             }
         ) { padding ->
             LazyColumn(
@@ -59,6 +62,22 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 }
                 item { SummaryCard(operations) }
                 item { PeriodReportCard(operations) }
+                item {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("الإقفال اليومي", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            if (todayClosed) {
+                                Text("تم إقفال هذا اليوم. العمليات محفوظة ولا يمكن تعديلها مباشرة.", color = Color(0xFF18794E))
+                            } else {
+                                Text("راجع عمليات اليوم والعمليات التي تحتاج مراجعة قبل الإقفال.")
+                                Button(onClick = { showCloseConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("مراجعة وإقفال اليوم")
+                                }
+                            }
+                            if (closeMessage.isNotBlank()) Text(closeMessage, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        }
+                    }
+                }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("المحدد: ${selectedIds.size}", color = MaterialTheme.colorScheme.primary)
@@ -104,6 +123,26 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     )
                 }
             }
+        }
+        if (showCloseConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showCloseConfirmation = false },
+                title = { Text("تأكيد الإقفال اليومي") },
+                text = { Text("سيتم حفظ إجماليات اليوم ومنع التعديل المباشر على عملياته. لا يمكن التراجع عن الإقفال من داخل التطبيق. هل تريد المتابعة؟") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showCloseConfirmation = false
+                        when (database.closeToday()) {
+                            "closed" -> { todayClosed = true; closeMessage = "تم حفظ كشف اليوم وإقفاله بنجاح." }
+                            "already_closed" -> { todayClosed = true; closeMessage = "هذا اليوم مقفل بالفعل." }
+                            "needs_review" -> closeMessage = "لا يمكن الإقفال: توجد عمليات تحتاج مراجعة. عالجها أولاً."
+                            else -> closeMessage = "تعذر إقفال اليوم. حاول بعد مراجعة البيانات."
+                        }
+                        reload()
+                    }) { Text("تأكيد الإقفال") }
+                },
+                dismissButton = { TextButton(onClick = { showCloseConfirmation = false }) { Text("رجوع") } }
+            )
         }
         if (auditOperation != null) {
             AuditDialog(
