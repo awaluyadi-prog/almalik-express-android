@@ -18,6 +18,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import android.os.SystemClock
+import com.almalikexpress.security.PinStore
 import com.almalikexpress.data.ClosureRecord
 import com.almalikexpress.data.LocalDatabase
 import com.almalikexpress.data.MoneyOperation
@@ -39,6 +48,109 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AlmalikExpressApp(database: LocalDatabase) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var pinConfigured by remember { mutableStateOf(PinStore.isConfigured(context)) }
+    var unlocked by remember { mutableStateOf(!pinConfigured) }
+    var backgroundAt by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(lifecycleOwner, pinConfigured) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> backgroundAt = SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_START -> {
+                    if (pinConfigured && backgroundAt > 0L &&
+                        SystemClock.elapsedRealtime() - backgroundAt >= 60_000L) {
+                        unlocked = false
+                    }
+                    backgroundAt = 0L
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    when {
+        !pinConfigured -> PinGateScreen(
+            setup = true,
+            onSuccess = { pin ->
+                PinStore.save(context, pin)
+                pinConfigured = true
+                unlocked = true
+            }
+        )
+        !unlocked -> PinGateScreen(
+            setup = false,
+            onSuccess = { pin -> if (PinStore.verify(context, pin)) unlocked = true }
+        )
+        else -> MainDashboard(database)
+    }
+}
+
+@Composable
+private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Color(0xFF174A73),
+        secondary = Color(0xFFC49A35),
+        background = Color(0xFFF5F7FA)
+    )) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(12.dp))
+            Text(if (setup) "أنشئ رمز حماية من 6 أرقام" else "أدخل رمز الحماية لفتح التطبيق")
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { value -> if (value.length <= 6 && value.all { it.isDigit() }) pin = value; error = "" },
+                label = { Text("رمز PIN") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true
+            )
+            if (setup) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmation,
+                    onValueChange = { value -> if (value.length <= 6 && value.all { it.isDigit() }) confirmation = value; error = "" },
+                    label = { Text("تأكيد الرمز") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true
+                )
+            }
+            if (error.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = {
+                when {
+                    pin.length != 6 -> error = "يجب أن يتكون الرمز من 6 أرقام."
+                    setup && confirmation != pin -> error = "الرمزان غير متطابقين."
+                    else -> onSuccess(pin)
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (setup) "حفظ رمز الحماية" else "فتح التطبيق")
+            }
+            if (setup) {
+                Spacer(Modifier.height(8.dp))
+                Text("احفظ الرمز جيداً؛ لا توجد خدمة سحابية لاستعادته.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainDashboard(database: LocalDatabase) {
     var operations by remember { mutableStateOf(database.listOperations()) }
     var showAdd by remember { mutableStateOf(false) }
     var editingOperation by remember { mutableStateOf<MoneyOperation?>(null) }
