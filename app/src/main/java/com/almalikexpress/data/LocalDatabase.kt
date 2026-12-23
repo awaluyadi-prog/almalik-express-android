@@ -21,6 +21,16 @@ data class EditAuditEntry(
     val oldValue: String, val newValue: String, val changedAt: Long
 )
 
+data class ClosureRecord(
+    val periodKey: String, val periodType: String,
+    val yerIn: Double, val yerOut: Double,
+    val sarIn: Double, val sarOut: Double,
+    val usdIn: Double, val usdOut: Double,
+    val operationCount: Int, val deliveredCount: Int,
+    val pendingCount: Int, val reviewCount: Int,
+    val duplicateCount: Int, val closedAt: Long
+)
+
 class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -366,6 +376,39 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         } finally {
             db.endTransaction()
         }
+    }
+
+
+    fun listDailyClosures(): List<ClosureRecord> {
+        val result = mutableListOf<ClosureRecord>()
+        readableDatabase.query("daily_closures", null, null, null, null, null, "date_key DESC").use { c ->
+            while (c.moveToNext()) result += ClosureRecord(
+                c.getString(c.getColumnIndexOrThrow("date_key")), "يومي",
+                c.getDouble(c.getColumnIndexOrThrow("yer_in")), c.getDouble(c.getColumnIndexOrThrow("yer_out")),
+                c.getDouble(c.getColumnIndexOrThrow("sar_in")), c.getDouble(c.getColumnIndexOrThrow("sar_out")),
+                c.getDouble(c.getColumnIndexOrThrow("usd_in")), c.getDouble(c.getColumnIndexOrThrow("usd_out")),
+                c.getInt(c.getColumnIndexOrThrow("operation_count")), c.getInt(c.getColumnIndexOrThrow("delivered_count")),
+                c.getInt(c.getColumnIndexOrThrow("pending_count")), c.getInt(c.getColumnIndexOrThrow("review_count")),
+                c.getInt(c.getColumnIndexOrThrow("duplicate_count")), c.getLong(c.getColumnIndexOrThrow("closed_at"))
+            )
+        }
+        return result
+    }
+
+    fun listMonthlyClosures(): List<ClosureRecord> {
+        val result = mutableListOf<ClosureRecord>()
+        readableDatabase.query("monthly_closures", null, null, null, null, null, "month_key DESC").use { c ->
+            while (c.moveToNext()) result += ClosureRecord(
+                c.getString(c.getColumnIndexOrThrow("month_key")), "شهري",
+                c.getDouble(c.getColumnIndexOrThrow("yer_in")), c.getDouble(c.getColumnIndexOrThrow("yer_out")),
+                c.getDouble(c.getColumnIndexOrThrow("sar_in")), c.getDouble(c.getColumnIndexOrThrow("sar_out")),
+                c.getDouble(c.getColumnIndexOrThrow("usd_in")), c.getDouble(c.getColumnIndexOrThrow("usd_out")),
+                c.getInt(c.getColumnIndexOrThrow("operation_count")), c.getInt(c.getColumnIndexOrThrow("delivered_count")),
+                c.getInt(c.getColumnIndexOrThrow("pending_count")), 0,
+                c.getInt(c.getColumnIndexOrThrow("duplicate_count")), c.getLong(c.getColumnIndexOrThrow("closed_at"))
+            )
+        }
+        return result
     }
 
     fun auditFor(operationId: Long): List<AuditEntry> {
