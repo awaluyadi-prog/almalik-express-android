@@ -90,6 +90,88 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         if (oldVersion < 5) createDailyClosuresTable(db)
     }
 
+    private fun dayBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = timestamp
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val start = cal.timeInMillis
+        cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        return start to cal.timeInMillis
+    }
+
+    private fun dayKey(timestamp: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(timestamp))
+
+    fun isTodayClosed(): Boolean {
+        val key = dayKey(System.currentTimeMillis())
+        readableDatabase.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
+            return it.moveToFirst()
+        }
+    }
+
+    fun closeToday(): String {
+        val (start, end) = dayBounds()
+        val key = dayKey(start)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
+                if (it.moveToFirst()) return "already_closed"
+            }
+            val rows = mutableListOf<MoneyOperation>()
+            db.query("operations", null, "created_at>=? AND created_at<?", arrayOf(start.toString(), end.toString()), null, null, null).use { cursor ->
+                while (cursor.moveToNext()) rows += MoneyOperation(
+                    cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("direction")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("source")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("person")),
+                    cursor.getDouble(cursor.getColumnIndexOrThrow("amount")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("currency")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("reference")),
+                    cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("status")),
+                    cursor.getString(cursor.getColumnIndexOrThrow("note")),
+                    if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
+                )
+            }
+            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val valid = rows.filter { it.status != "مكرر ملغي" }
+            fun total(currency: String, direction: String): Double =
+                valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
+            db.insertOrThrow("daily_closures", null, ContentValues().apply {
+                put("date_key", key)
+                put("yer_in", total("YER", "وارد")); put("yer_out", total("YER", "صادر"))
+                put("sar_in", total("SAR", "وارد")); put("sar_out", total("SAR", "صادر"))
+                put("usd_in", total("USD", "وارد")); put("usd_out", total("USD", "صادر"))
+                put("operation_count", valid.size)
+                put("delivered_count", valid.count { it.status == "تم التسليم" })
+                put("pending_count", valid.count { it.status == "بانتظار التسليم" })
+                put("review_count", rows.count { it.status == "يحتاج مراجعة" })
+                put("duplicate_count", rows.count { it.status == "مكرر ملغي" })
+                put("closed_at", System.currentTimeMillis())
+            })
+            db.setTransactionSuccessful()
+            return "closed"
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun isOperationDayClosed(db: SQLiteDatabase, operationId: Long): Boolean {
+        var timestamp: Long? = null
+        db.query("operations", arrayOf("created_at"), "id=?", arrayOf(operationId.toString()), null, null, null).use {
+            if (it.moveToFirst()) timestamp = it.getLong(0)
+        }
+        return timestamp?.let { value ->
+            val key = dayKey(value)
+            db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use { it.moveToFirst() }
+        } ?: true
+    }
+
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
         currency: String, reference: String, status: String, note: String
