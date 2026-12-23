@@ -21,7 +21,7 @@ data class EditAuditEntry(
     val oldValue: String, val newValue: String, val changedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 4) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE operations (
@@ -36,6 +36,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         db.execSQL("CREATE INDEX operations_created_idx ON operations(created_at)")
         createAuditTable(db)
         createEditAuditTable(db)
+        createDailyClosuresTable(db)
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -65,16 +66,35 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         """.trimIndent())
     }
 
+    private fun createDailyClosuresTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS daily_closures (
+                date_key TEXT PRIMARY KEY,
+                yer_in REAL NOT NULL, yer_out REAL NOT NULL,
+                sar_in REAL NOT NULL, sar_out REAL NOT NULL,
+                usd_in REAL NOT NULL, usd_out REAL NOT NULL,
+                operation_count INTEGER NOT NULL,
+                delivered_count INTEGER NOT NULL,
+                pending_count INTEGER NOT NULL,
+                review_count INTEGER NOT NULL,
+                duplicate_count INTEGER NOT NULL,
+                closed_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAuditTable(db)
         if (oldVersion < 3) createEditAuditTable(db)
         if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
+        if (oldVersion < 5) createDailyClosuresTable(db)
     }
 
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
         currency: String, reference: String, status: String, note: String
     ): Long {
+        if (isTodayClosed()) throw IllegalStateException("اليوم مقفل ولا يمكن إضافة عمليات جديدة.")
         val values = ContentValues().apply {
             put("direction", direction); put("source", source); put("person", person)
             put("amount", amount); put("currency", currency); put("reference", reference)
@@ -107,6 +127,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         val db = writableDatabase
         db.beginTransaction()
         try {
+            if (isOperationDayClosed(db, id)) return
             val old = ContentValues()
             db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"),
                 "id=?", arrayOf(id.toString()), null, null, null).use { c ->
@@ -145,6 +166,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         val db = writableDatabase
         db.beginTransaction()
         try {
+            if (isOperationDayClosed(db, id)) return
             var oldStatus: String? = null
             db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (c.moveToFirst()) oldStatus = c.getString(0)
