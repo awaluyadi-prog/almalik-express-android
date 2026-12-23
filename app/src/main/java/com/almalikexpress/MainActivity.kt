@@ -176,7 +176,11 @@ private fun OperationCard(
             Text("${money(operation.amount)} ${operation.currency}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             if (operation.reference.isNotBlank()) Text("رقم الحوالة: ${operation.reference}", fontSize = 12.sp)
             if (operation.note.isNotBlank()) Text(operation.note, fontSize = 12.sp)
-            Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("تاريخ التسجيل: $date", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            operation.deliveredAt?.let { delivered ->
+                val deliveredDate = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(delivered))
+                Text("تاريخ التسليم: $deliveredDate", fontSize = 11.sp, color = Color(0xFF18794E))
+            }
             if (operation.status != "مكرر ملغي") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onEdit) { Text("تعديل") }
