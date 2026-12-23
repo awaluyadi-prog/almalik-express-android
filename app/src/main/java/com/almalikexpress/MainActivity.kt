@@ -79,18 +79,23 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 PinStore.save(context, pin)
                 pinConfigured = true
                 unlocked = true
+                true
             }
         )
         !unlocked -> PinGateScreen(
             setup = false,
-            onSuccess = { pin -> if (PinStore.verify(context, pin)) unlocked = true }
+            onSuccess = { pin ->
+                val valid = PinStore.verify(context, pin)
+                if (valid) unlocked = true
+                valid
+            }
         )
         else -> MainDashboard(database)
     }
 }
 
 @Composable
-private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Unit) {
+private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean) {
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -136,7 +141,7 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Unit) {
                 when {
                     pin.length != 6 -> error = "يجب أن يتكون الرمز من 6 أرقام."
                     setup && confirmation != pin -> error = "الرمزان غير متطابقين."
-                    else -> onSuccess(pin)
+                    else -> if (!onSuccess(pin)) error = "رمز الحماية غير صحيح." else error = ""
                 }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (setup) "حفظ رمز الحماية" else "فتح التطبيق")
