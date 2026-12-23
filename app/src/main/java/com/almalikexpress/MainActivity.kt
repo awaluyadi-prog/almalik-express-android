@@ -5,7 +5,10 @@ import android.os.Build
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import com.almalikexpress.reminders.ReminderScheduler
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,7 +37,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ReminderScheduler.schedule(this)
@@ -88,17 +91,21 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 val valid = PinStore.verify(context, pin)
                 if (valid) unlocked = true
                 valid
-            }
+            },
+            canUseBiometric = BiometricManager.from(context)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS,
+            onBiometricSuccess = { unlocked = true }
         )
         else -> MainDashboard(database)
     }
 }
 
 @Composable
-private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean) {
+private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUseBiometric: Boolean = false, onBiometricSuccess: () -> Unit = {}) {
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    val context = LocalContext.current
     MaterialTheme(colorScheme = lightColorScheme(
         primary = Color(0xFF174A73),
         secondary = Color(0xFFC49A35),
@@ -145,6 +152,30 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean) {
                 }
             }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (setup) "حفظ رمز الحماية" else "فتح التطبيق")
+            }
+            if (!setup && canUseBiometric) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val activity = context as? FragmentActivity
+                        if (activity != null) {
+                            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    super.onAuthenticationSucceeded(result)
+                                    onBiometricSuccess()
+                                }
+                            }
+                            val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(context), callback)
+                            val info = BiometricPrompt.PromptInfo.Builder()
+                                .setTitle("فتح الملك إكس برس")
+                                .setSubtitle("استخدم بصمة الإصبع أو وسيلة التحقق المدعومة")
+                                .setNegativeButtonText("استخدام رمز PIN")
+                                .build()
+                            prompt.authenticate(info)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("فتح بالبصمة") }
             }
             if (setup) {
                 Spacer(Modifier.height(8.dp))
