@@ -58,6 +58,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     Text("سجل العمليات المالية المحلي", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item { SummaryCard(operations) }
+                item { PeriodReportCard(operations) }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("المحدد: ${selectedIds.size}", color = MaterialTheme.colorScheme.primary)
@@ -145,6 +146,34 @@ private fun SummaryCard(operations: List<MoneyOperation>) {
             Divider()
             Text("المسلّم: ${operations.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${operations.count { it.status == "بانتظار التسليم" }}")
             Text("تحتاج مراجعة: ${operations.count { it.status == "يحتاج مراجعة" }}  •  مكرر ملغي: ${operations.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun PeriodReportCard(operations: List<MoneyOperation>) {
+    val calendar = java.util.Calendar.getInstance()
+    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    calendar.set(java.util.Calendar.MINUTE, 0)
+    calendar.set(java.util.Calendar.SECOND, 0)
+    calendar.set(java.util.Calendar.MILLISECOND, 0)
+    val dayStart = calendar.timeInMillis
+    calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
+    val monthStart = calendar.timeInMillis
+    val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("التقرير اليومي والشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            listOf("اليوم" to dayStart, "هذا الشهر" to monthStart).forEach { (period, start) ->
+                Text(period, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                listOf("YER", "SAR", "USD").forEach { code ->
+                    val rows = valid.filter { it.currency == code && it.createdAt >= start }
+                    val incoming = rows.filter { it.direction == "وارد" }.sumOf { it.amount }
+                    val outgoing = rows.filter { it.direction == "صادر" }.sumOf { it.amount }
+                    Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 12.sp)
+                }
+            }
+            Text("تقرير مبدئي حسب تاريخ تسجيل العملية؛ لا يشمل المكرر الملغي أو العمليات التي تحتاج مراجعة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
