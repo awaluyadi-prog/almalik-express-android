@@ -5,74 +5,204 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.almalikexpress.data.LocalDatabase
+import com.almalikexpress.data.MoneyOperation
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AlmalikExpressApp() }
+        val database = LocalDatabase(applicationContext)
+        setContent { AlmalikExpressApp(database) }
     }
 }
 
 @Composable
-private fun AlmalikExpressApp() {
+private fun AlmalikExpressApp(database: LocalDatabase) {
+    var operations by remember { mutableStateOf(database.listOperations()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    fun reload() { operations = database.listOperations(); refresh++ }
+
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF174A73),
-        secondary = androidx.compose.ui.graphics.Color(0xFFC49A35),
-        background = androidx.compose.ui.graphics.Color(0xFFF5F7FA)
+        primary = Color(0xFF174A73),
+        secondary = Color(0xFFC49A35),
+        background = Color(0xFFF5F7FA)
     )) {
-        Scaffold { padding ->
+        Scaffold(
+            floatingActionButton = {
+                FloatingActionButton(onClick = { showAdd = true }) { Text("+", fontSize = 26.sp) }
+            }
+        ) { padding ->
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 20.dp, bottom = 90.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    Text("الملك إكس برس", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("سجل العمليات المالية", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("سجل العمليات المالية المحلي", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                item { SummaryCard(operations) }
                 item {
-                    Card {
-                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Text("إجماليات اليوم", fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(12.dp))
-                            Text("الريال اليمني: —")
-                            Text("الريال السعودي: —")
-                            Text("الدولار الأمريكي: —")
-                            Text("ستظهر الإجماليات بعد تسجيل العمليات.")
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("سجل العمليات", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("${operations.size} عملية", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                item {
-                    Text("مصادر العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("محفظة شلن", "بنك القطيبي", "بنك الكريمي").forEach { source ->
-                            Card {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(source, fontWeight = FontWeight.Medium)
-                                    Text("لا توجد عمليات")
-                                }
-                            }
-                        }
+                if (operations.isEmpty()) {
+                    item {
+                        Card { Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("لا توجد عمليات مسجلة")
+                            Text("اضغط + لإضافة أول عملية يدوياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } }
+                    }
+                } else {
+                    items(operations, key = { it.id }) { op ->
+                        OperationCard(
+                            operation = op,
+                            onDelivered = { database.updateStatus(op.id, "تم التسليم"); reload() },
+                            onReview = { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
+                            onDuplicate = { database.updateStatus(op.id, "مكرر ملغي"); reload() }
+                        )
                     }
                 }
                 item {
                     Text(
-                        "نسخة تأسيسية: لم يتم تفعيل قراءة الإشعارات أو حفظ العمليات بعد.",
+                        "البيانات محفوظة على هذا الهاتف فقط. قراءة إشعارات التطبيقات البنكية لم تُفعّل بعد.",
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 12.sp
                     )
                 }
             }
         }
+        if (showAdd) {
+            AddOperationDialog(
+                onDismiss = { showAdd = false },
+                onSave = { direction, source, person, amount, currency, reference, note ->
+                    database.addOperation(direction, source, person, amount, currency, reference, "بانتظار التسليم", note)
+                    reload()
+                    showAdd = false
+                }
+            )
+        }
     }
 }
+
+@Composable
+private fun SummaryCard(operations: List<MoneyOperation>) {
+    val active = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("إجماليات السجل", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
+                val incoming = active.filter { it.currency == code && it.direction == "وارد" }.sumOf { it.amount }
+                val outgoing = active.filter { it.currency == code && it.direction == "صادر" }.sumOf { it.amount }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, fontWeight = FontWeight.Medium)
+                    Text("وارد ${money(incoming)}  |  صادر ${money(outgoing)}", fontSize = 12.sp)
+                }
+            }
+            Divider()
+            Text("المسلّم: ${operations.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${operations.count { it.status == "بانتظار التسليم" }}")
+            Text("تحتاج مراجعة: ${operations.count { it.status == "يحتاج مراجعة" }}  •  مكرر ملغي: ${operations.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun OperationCard(
+    operation: MoneyOperation,
+    onDelivered: () -> Unit,
+    onReview: () -> Unit,
+    onDuplicate: () -> Unit
+) {
+    val date = remember(operation.createdAt) {
+        SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
+    }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(operation.source, fontWeight = FontWeight.Bold)
+                Text(operation.status, color = if (operation.status == "تم التسليم") Color(0xFF18794E) else MaterialTheme.colorScheme.primary)
+            }
+            Text("${operation.direction} • ${operation.person}", fontSize = 15.sp)
+            Text("${money(operation.amount)} ${operation.currency}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (operation.reference.isNotBlank()) Text("رقم الحوالة: ${operation.reference}", fontSize = 12.sp)
+            if (operation.note.isNotBlank()) Text(operation.note, fontSize = 12.sp)
+            Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (operation.status != "مكرر ملغي") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (operation.status != "تم التسليم") TextButton(onClick = onDelivered) { Text("تم التسليم") }
+                    TextButton(onClick = onReview) { Text("مراجعة") }
+                    TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddOperationDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Double, String, String, String) -> Unit
+) {
+    var direction by remember { mutableStateOf("وارد") }
+    var source by remember { mutableStateOf("محفظة شلن") }
+    var person by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("YER") }
+    var reference by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val sources = listOf("محفظة شلن", "بنك القطيبي", "بنك الكريمي")
+    val currencies = listOf("YER", "SAR", "USD")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إضافة عملية") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = direction == "وارد", onClick = { direction = "وارد" }, label = { Text("وارد") })
+                    FilterChip(selected = direction == "صادر", onClick = { direction = "صادر" }, label = { Text("صادر") })
+                }
+                Text("المصدر", fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sources.forEach { s -> FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 10.sp) }) }
+                }
+                OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("اسم المرسل أو المستفيد") }, singleLine = true)
+                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("المبلغ") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    currencies.forEach { c -> FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) }) }
+                }
+                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع") }, singleLine = true)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val parsed = amount.trim().replace(",", "").toDoubleOrNull()
+                when {
+                    person.isBlank() -> error = "أدخل اسم المرسل أو المستفيد."
+                    parsed == null || parsed <= 0.0 -> error = "أدخل مبلغاً صحيحاً أكبر من صفر."
+                    else -> onSave(direction, source, person.trim(), parsed, currency, reference.trim(), note.trim())
+                }
+            }) { Text("حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
+}
+
+private fun money(value: Double): String = String.format(Locale.US, "%,.2f", value)
