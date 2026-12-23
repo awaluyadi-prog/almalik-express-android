@@ -62,7 +62,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("المحدد: ${selectedIds.size}", color = MaterialTheme.colorScheme.primary)
                         TextButton(enabled = selectedIds.isNotEmpty(), onClick = {
-                            selectedIds.forEach { database.updateStatus(it, "تم التسليم") }
+                            operations.filter { selectedIds.contains(it.id) && it.status == "بانتظار التسليم" }.forEach { database.updateStatus(it.id, "تم التسليم") }
                             selectedIds = emptySet()
                             reload()
                         }) { Text("اعتماد تسليم المحدد") }
@@ -163,7 +163,7 @@ private fun OperationCard(
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = selected, onCheckedChange = onSelect)
+                    Checkbox(checked = selected, enabled = operation.status == "بانتظار التسليم", onCheckedChange = onSelect)
                     Text(operation.source, fontWeight = FontWeight.Bold)
                 }
                 Text(operation.status, color = if (operation.status == "تم التسليم") Color(0xFF18794E) else MaterialTheme.colorScheme.primary)
