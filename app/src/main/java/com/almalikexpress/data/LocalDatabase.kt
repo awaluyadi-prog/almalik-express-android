@@ -80,6 +80,13 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
         return result
     }
 
+    fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String) {
+        writableDatabase.update("operations", ContentValues().apply {
+            put("direction", direction); put("source", source); put("person", person)
+            put("amount", amount); put("currency", currency); put("reference", reference); put("note", note)
+        }, "id=?", arrayOf(id.toString()))
+    }
+
     fun updateStatus(id: Long, status: String) {
         val db = writableDatabase
         db.beginTransaction()
