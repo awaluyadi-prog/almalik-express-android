@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
     val amount: Double, val currency: String, val reference: String,
-    val createdAt: Long, val status: String, val note: String
+    val createdAt: Long, val status: String, val note: String, val deliveredAt: Long?
 )
 
 data class AuditEntry(
@@ -21,7 +21,7 @@ data class EditAuditEntry(
     val oldValue: String, val newValue: String, val changedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 3) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_express.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE operations (
@@ -29,7 +29,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
                 direction TEXT NOT NULL, source TEXT NOT NULL, person TEXT NOT NULL,
                 amount REAL NOT NULL, currency TEXT NOT NULL,
                 reference TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
-                status TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+                status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', delivered_at INTEGER
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX operations_reference_idx ON operations(source, reference)")
@@ -68,6 +68,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createAuditTable(db)
         if (oldVersion < 3) createEditAuditTable(db)
+        if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
     }
 
     fun addOperation(
@@ -95,7 +96,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
                 c.getString(c.getColumnIndexOrThrow("reference")),
                 c.getLong(c.getColumnIndexOrThrow("created_at")),
                 c.getString(c.getColumnIndexOrThrow("status")),
-                c.getString(c.getColumnIndexOrThrow("note"))
+                c.getString(c.getColumnIndexOrThrow("note")),
+                if (c.isNull(c.getColumnIndexOrThrow("delivered_at"))) null else c.getLong(c.getColumnIndexOrThrow("delivered_at"))
             )
         }
         return result
@@ -148,7 +150,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
                 if (c.moveToFirst()) oldStatus = c.getString(0)
             }
             if (oldStatus != null && oldStatus != status) {
-                db.update("operations", ContentValues().apply { put("status", status) }, "id=?", arrayOf(id.toString()))
+                db.update("operations", ContentValues().apply {
+                    put("status", status)
+                    if (status == "تم التسليم") put("delivered_at", System.currentTimeMillis()) else putNull("delivered_at")
+                }, "id=?", arrayOf(id.toString()))
                 db.insertOrThrow("operation_audit", null, ContentValues().apply {
                     put("operation_id", id); put("old_status", oldStatus)
                     put("new_status", status); put("changed_at", System.currentTimeMillis())
