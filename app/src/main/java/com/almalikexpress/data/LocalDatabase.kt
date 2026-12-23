@@ -200,6 +200,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, "almalik_expre
     }
 
     fun closeCurrentMonth(): String {
+        val monthCalendar = java.util.Calendar.getInstance()
+        if (monthCalendar.get(java.util.Calendar.DAY_OF_MONTH) != monthCalendar.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)) return "month_not_ended"
         val (start, end) = monthBounds()
         val key = monthKey(start)
         val db = writableDatabase
