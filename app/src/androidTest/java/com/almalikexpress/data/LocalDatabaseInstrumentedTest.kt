@@ -69,6 +69,25 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun rejectsUnsupportedCurrenciesAndInvalidAmounts() {
+        val database = LocalDatabase(context)
+        assertThrows(IllegalArgumentException::class.java) {
+            database.addOperation(
+                "وارد", "محفظة شلن", "مستلم", 100.0, "EUR",
+                "INVALID-CURRENCY", "بانتظار التسليم", ""
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            database.addOperation(
+                "وارد", "محفظة شلن", "مستلم", -100.0, "YER",
+                "INVALID-AMOUNT", "بانتظار التسليم", ""
+            )
+        }
+        assertEquals(0, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
     fun reviewRecordCanBeApprovedBeforeDelivery() {
         val database = LocalDatabase(context)
         assertTrue(database.addIncomingNotification(
