@@ -496,14 +496,23 @@ private fun SummaryCard(operations: List<MoneyOperation>) {
 private fun PeriodReportCard(operations: List<MoneyOperation>) {
     var selectedSource by remember { mutableStateOf("كل المصادر") }
     val sources = listOf("كل المصادر") + operations.map { it.source }.distinct().sorted()
-    val calendar = java.util.Calendar.getInstance()
-    calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-    calendar.set(java.util.Calendar.MINUTE, 0)
-    calendar.set(java.util.Calendar.SECOND, 0)
-    calendar.set(java.util.Calendar.MILLISECOND, 0)
+    val calendar = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }
     val dayStart = calendar.timeInMillis
-    calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
-    val monthStart = calendar.timeInMillis
+    val dayEnd = (calendar.clone() as java.util.Calendar).apply {
+        add(java.util.Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val monthStart = (calendar.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val monthEnd = (calendar.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+        add(java.util.Calendar.MONTH, 1)
+    }.timeInMillis
     val valid = operations.filter {
         it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" &&
             (selectedSource == "كل المصادر" || it.source == selectedSource)
@@ -531,10 +540,15 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
                     }
                 }
             }
-            listOf("اليوم" to dayStart, "هذا الشهر" to monthStart).forEach { (period, start) ->
+            listOf(
+                Triple("اليوم", dayStart, dayEnd),
+                Triple("هذا الشهر", monthStart, monthEnd)
+            ).forEach { (period, start, end) ->
                 Text(period, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 listOf("YER", "SAR", "USD").forEach { code ->
-                    val rows = valid.filter { it.currency == code && it.createdAt >= start }
+                    val rows = valid.filter {
+                        it.currency == code && it.createdAt >= start && it.createdAt < end
+                    }
                     val incoming = rows.filter { it.direction == "وارد" }.sumOf { it.amount }
                     val outgoing = rows.filter { it.direction == "صادر" }.sumOf { it.amount }
                     Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 12.sp)
