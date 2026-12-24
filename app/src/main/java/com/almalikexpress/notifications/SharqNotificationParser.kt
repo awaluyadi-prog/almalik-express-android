@@ -10,6 +10,7 @@ data class ParsedSharqTransfer(
     val currency: String,
     val reference: String,
     val createdAt: Long,
+    val dateMissing: Boolean,
     val service: String,
     val originalText: String
 )
@@ -36,17 +37,20 @@ object SharqNotificationParser {
         }
         val reference = field(Regex("(?is)رقم الحوالة\\s*/\\s*المرجع\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
         val sender = field(Regex("(?is)اسم المرسل\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
-        val dateTime = Regex("(?is)تاريخ التحويل\\s*:\\s*\\[?([0-9]{1,2}:[0-9]{2})\\s+([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})").find(text) ?: return null
-        val timestamp = runCatching {
-            SimpleDateFormat("H:mm d/M/yyyy", Locale.US).apply { isLenient = false }
-                .parse("${dateTime.groupValues[1]} ${dateTime.groupValues[2]}")?.time
-        }.getOrNull() ?: return null
+        val dateTime = Regex("(?is)تاريخ التحويل\\s*:\\s*\\[?([0-9]{1,2}:[0-9]{2})\\s+([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})").find(text)
+        val parsedTimestamp = dateTime?.let {
+            runCatching {
+                SimpleDateFormat("H:mm d/M/yyyy", Locale.US).apply { isLenient = false }
+                    .parse("${it.groupValues[1]} ${it.groupValues[2]}")?.time
+            }.getOrNull()
+        }
+        val timestamp = parsedTimestamp ?: System.currentTimeMillis()
         val service = when {
             text.contains("ثواني كاش") -> "ثواني كاش"
             text.contains("الشرق موبايلي") -> "الشرق موبايلي"
             else -> "بنك الشرق اليمني"
         }
-        return ParsedSharqTransfer(recipient, sender, amount, currency, reference, timestamp, service, raw)
+        return ParsedSharqTransfer(recipient, sender, amount, currency, reference, timestamp, parsedTimestamp == null, service, raw)
     }
 
     private fun normalizeDigits(value: String): String {
