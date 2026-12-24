@@ -522,7 +522,7 @@ private fun MainDashboard(database: LocalDatabase) {
             onDismiss = { add = false; editing = null },
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
-                    runCatching { database.addOperation(d, src, person, amount, currency, ref, "بانتظار التسليم", note) }
+                    runCatching { database.addOperation(d, src, person, amount, currency, ref, if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note) }
                         .onSuccess { message = "تم حفظ العملية." }
                         .onFailure { message = it.message ?: "تعذر حفظ العملية." }
                 } else {
@@ -803,7 +803,7 @@ private fun AddOperationDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     currencies.forEach { c -> FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) }) }
                 }
-                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع") }, singleLine = true)
+                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع (مطلوب لاعتماد العملية)") }, singleLine = true)
                 if (initial != null) OutlinedTextField(value = operationDate, onValueChange = { operationDate = it }, label = { Text("تاريخ العملية (yyyy/MM/dd HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
