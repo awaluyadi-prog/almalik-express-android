@@ -48,17 +48,43 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val secure = context.getDatabasePath(SECURE_DATABASE_NAME)
         val temporary = context.getDatabasePath(MIGRATING_DATABASE_NAME)
 
-        fun verifyEncrypted(file: File): Boolean {
+        fun tableRowCounts(db: SQLiteDatabase): Map<String, Long> {
+            val counts = linkedMapOf<String, Long>()
+            db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+                null
+            ).use { tables ->
+                while (tables.moveToNext()) {
+                    val table = tables.getString(0)
+                    val quotedTable = "${table.replace("\"", "\"\"")}"
+                    db.rawQuery("SELECT COUNT(*) FROM \"$quotedTable\"", null).use { count ->
+                        check(count.moveToFirst()) { "تعذر قراءة عدد سجلات جدول $table" }
+                        counts[table] = count.getLong(0)
+                    }
+                }
+            }
+            return counts
+        }
+
+        fun verifyEncrypted(file: File, expectedCounts: Map<String, Long>? = null): Boolean {
             if (!file.exists() || file.length() == 0L) return false
             return try {
                 val candidate = SQLiteDatabase.openDatabase(
                     file.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READWRITE
                 )
                 try {
-                    candidate.rawQuery(
+                    val hasOperations = candidate.rawQuery(
                         "SELECT name FROM sqlite_master WHERE type='table' AND name='operations'",
                         null
                     ).use { it.moveToFirst() }
+                    if (!hasOperations) return false
+
+                    val integrityOk = candidate.rawQuery("PRAGMA integrity_check", null).use {
+                        it.moveToFirst() && it.getString(0).equals("ok", ignoreCase = true)
+                    }
+                    if (!integrityOk) return false
+
+                    expectedCounts == null || tableRowCounts(candidate) == expectedCounts
                 } finally {
                     candidate.close()
                 }
@@ -89,8 +115,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 legacy.absolutePath, "", null, SQLiteDatabase.OPEN_READWRITE
             )
             val oldVersion: Int
+            val sourceCounts: Map<String, Long>
             try {
                 oldVersion = source.version
+                sourceCounts = tableRowCounts(source)
                 val targetPath = temporary.absolutePath.replace("'", "''")
                 val safePassphrase = passphrase.replace("'", "''")
                 source.rawExecSQL(
@@ -105,7 +133,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 source.close()
             }
 
-            check(verifyEncrypted(temporary)) {
+            check(verifyEncrypted(temporary, sourceCounts)) {
                 "فشل التحقق من قاعدة البيانات بعد التشفير."
             }
             val encrypted = SQLiteDatabase.openDatabase(
