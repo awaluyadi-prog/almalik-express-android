@@ -446,7 +446,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     private fun validOperationFields(direction: String, source: String, person: String, amount: Double, currency: String): Boolean =
         direction in setOf("وارد", "صادر") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب") &&
             person.isNotBlank() && amount.isFinite() && amount > 0.0 &&
             currency in setOf("YER", "SAR", "USD")
 
