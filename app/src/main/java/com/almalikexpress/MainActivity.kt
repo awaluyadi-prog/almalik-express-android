@@ -216,6 +216,28 @@ private fun MainDashboard(database: LocalDatabase) {
     }
     val daily = remember(refresh) { database.listDailyClosures() }
     val monthly = remember(refresh) { database.listMonthlyClosures() }
+    val yearly = remember(monthly) {
+        monthly.groupBy { it.periodKey.substringBefore("-") }
+            .filterValues { records -> records.map { it.periodKey }.distinct().size == 12 }
+            .map { (year, records) ->
+                ClosureRecord(
+                    periodKey = year,
+                    periodType = "سنوي",
+                    yerIn = records.sumOf { it.yerIn },
+                    yerOut = records.sumOf { it.yerOut },
+                    sarIn = records.sumOf { it.sarIn },
+                    sarOut = records.sumOf { it.sarOut },
+                    usdIn = records.sumOf { it.usdIn },
+                    usdOut = records.sumOf { it.usdOut },
+                    operationCount = records.sumOf { it.operationCount },
+                    deliveredCount = records.sumOf { it.deliveredCount },
+                    pendingCount = records.sumOf { it.pendingCount },
+                    reviewCount = records.sumOf { it.reviewCount },
+                    duplicateCount = records.sumOf { it.duplicateCount },
+                    closedAt = records.maxOf { it.closedAt }
+                )
+            }.sortedByDescending { it.periodKey }
+    }
     val visible = rows.filter { op ->
         (page != "الوارد" || op.direction == "وارد") &&
         (page != "الصادر" || op.direction == "صادر") &&
@@ -362,7 +384,7 @@ private fun MainDashboard(database: LocalDatabase) {
                     }
                 }
                 if (page == "التقارير") item { PeriodReportCard(rows) }
-                if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly) }
+                if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly, yearly) }
                 if (page == "الإقفالات") {
                     item {
                         Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,12 +458,12 @@ private fun MainDashboard(database: LocalDatabase) {
 }
 
 @Composable
-private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<ClosureRecord>) {
+private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<ClosureRecord>, yearly: List<ClosureRecord>) {
     Card {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("أرشيف الإقفالات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (daily.isEmpty() && monthly.isEmpty()) Text("لا توجد كشوف مقفلة حتى الآن.")
+            if (daily.isEmpty() && monthly.isEmpty() && yearly.isEmpty()) Text("لا توجد كشوف مقفلة حتى الآن.")
             if (daily.isNotEmpty()) {
                 Text("الكشوف اليومية (" + daily.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 daily.forEach { ClosureRecordCard(it) }
@@ -449,6 +471,12 @@ private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<Closure
             if (monthly.isNotEmpty()) {
                 Text("الكشوف الشهرية (" + monthly.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 monthly.forEach { ClosureRecordCard(it) }
+            }
+            if (yearly.isNotEmpty()) {
+                Text("الكشوف السنوية المكتملة (" + yearly.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                yearly.forEach { ClosureRecordCard(it) }
+            } else {
+                Text("يظهر الأرشيف السنوي بعد اكتمال إقفالات الأشهر الاثني عشر.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
