@@ -41,6 +41,16 @@ class KuraimiNotificationParserTest {
         assertEquals("967737052218", parsed.reference)
     }
 
+    @Test fun keepsTransferWithMissingReferenceAndDateForManualReview() {
+        val incomplete = sample
+            .replace(Regex("(?m)^.*الرقم المرجعي للحوالة.*\\n?"), "")
+            .replace(Regex("(?m)^.*تاريخ ووقت التحويل:.*\\n?"), "")
+        val parsed = KuraimiNotificationParser.parse(incomplete)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.reference.isBlank())
+        assertTrue(parsed.dateMissing)
+    }
+
     @Test fun rejectsUnrelatedNotifications() {
         assertNull(KuraimiNotificationParser.parse("تم استلام رسالة جديدة"))
     }
