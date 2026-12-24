@@ -421,10 +421,20 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         }
     }
 
+    private fun validOperationFields(direction: String, source: String, person: String, amount: Double, currency: String): Boolean =
+        direction in setOf("وارد", "صادر") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي") &&
+            person.isNotBlank() && amount.isFinite() && amount > 0.0 &&
+            currency in setOf("YER", "SAR", "USD")
+
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
         currency: String, reference: String, status: String, note: String
     ): Long {
+        require(validOperationFields(direction, source, person, amount, currency)) {
+            "تحقق من نوع العملية والمصدر والاسم والمبلغ والعملة."
+        }
+        require(status == "بانتظار التسليم") { "العملية اليدوية الجديدة تبدأ بحالة بانتظار التسليم." }
         if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
         if (reference.isNotBlank()) {
             database.query("operations", arrayOf("id"), "source=? AND reference=?",
@@ -455,6 +465,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         source: String = "محفظة شلن",
         requiresReview: Boolean = false
     ): Boolean {
+        require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) {
+            "بيانات المبلغ أو العملة أو المصدر غير صالحة."
+        }
         val db = database
         db.beginTransaction()
         try {
@@ -512,6 +526,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
     }
 
     fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String, createdAt: Long): Boolean {
+        if (!validOperationFields(direction, source, person, amount, currency)) return false
         val db = database
         db.beginTransaction()
         try {
