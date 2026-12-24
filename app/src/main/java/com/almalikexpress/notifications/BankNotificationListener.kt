@@ -7,6 +7,10 @@ import com.almalikexpress.data.LocalDatabase
 
 /** Reads supported transfer notifications locally on this device only. */
 class BankNotificationListener : NotificationListenerService() {
+    private inline fun <T> withLocalDatabase(block: (LocalDatabase) -> T): T {
+        val db = LocalDatabase(applicationContext)
+        return try { block(db) } finally { db.close() }
+    }
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         val extras = sbn?.notification?.extras ?: return
@@ -34,7 +38,7 @@ class BankNotificationListener : NotificationListenerService() {
                 append("\nنص الإشعار الأصلي:\n").append(shellan.originalText)
             }
             runCatching {
-                LocalDatabase(applicationContext).addIncomingNotification(
+                withLocalDatabase { db -> db.addIncomingNotification(
                     person = shellan.sender.ifBlank { shellan.recipient },
                     amount = shellan.amount,
                     currency = "YER",
@@ -43,7 +47,7 @@ class BankNotificationListener : NotificationListenerService() {
                     note = note,
                     source = "محفظة شلن",
                     requiresReview = shellan.dateMissing
-                )
+                ) }
             }
             return
         }
@@ -60,7 +64,7 @@ class BankNotificationListener : NotificationListenerService() {
                 append("\\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
             }
             runCatching {
-                LocalDatabase(applicationContext).addIncomingNotification(
+                withLocalDatabase { db -> db.addIncomingNotification(
                     person = kuraimi.sender.ifBlank { kuraimi.recipient },
                     amount = kuraimi.amount,
                     currency = kuraimi.currency,
@@ -69,7 +73,7 @@ class BankNotificationListener : NotificationListenerService() {
                     note = kuraimiNote,
                     source = "بنك الكريمي",
                     requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank()
-                )
+                ) }
             }
             return
         }
@@ -82,7 +86,7 @@ class BankNotificationListener : NotificationListenerService() {
             append("\nنص الإشعار الأصلي:\n").append(sharq.originalText)
         }
         runCatching {
-            LocalDatabase(applicationContext).addIncomingNotification(
+            withLocalDatabase { db -> db.addIncomingNotification(
                 person = sharq.sender.ifBlank { sharq.recipient },
                 amount = sharq.amount,
                 currency = sharq.currency,
@@ -91,7 +95,7 @@ class BankNotificationListener : NotificationListenerService() {
                 note = sharqNote,
                 source = "بنك الشرق اليمني",
                 requiresReview = sharq.dateMissing || sharq.reference.isBlank()
-            )
+            ) }
         }
     }
 }
