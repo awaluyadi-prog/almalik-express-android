@@ -295,7 +295,7 @@ private fun MainDashboard(database: LocalDatabase) {
                         rows.take(3).forEach { op ->
                             OperationCard(op,
                                 { changeStatus(op.id, "تم التسليم") },
-                                { changeStatus(op.id, "يحتاج مراجعة") },
+                                { if (op.status == "يحتاج مراجعة") changeStatus(op.id, "بانتظار التسليم") else changeStatus(op.id, "يحتاج مراجعة") },
                                 { changeStatus(op.id, "مكرر ملغي") },
                                 { editing = op; addDirection = op.direction; add = true },
                                 (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op })
@@ -316,8 +316,8 @@ private fun MainDashboard(database: LocalDatabase) {
                     if (visible.isEmpty()) item { Text("لا توجد حوالات تحتاج إلى مراجعة حالياً.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
-                            { changeStatus(op.id, "تم التسليم") },
-                            { changeStatus(op.id, "يحتاج مراجعة") },
+                            { },
+                            { changeStatus(op.id, "بانتظار التسليم") },
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
                             false, {}, { audit = op })
@@ -629,6 +629,9 @@ private fun OperationCard(
                         TextButton(onClick = onDelivered) { Text("تم التسليم") }
                         TextButton(onClick = onReview) { Text("مراجعة") }
                     }
+                    if (operation.status == "يحتاج مراجعة") {
+                        TextButton(onClick = onReview) { Text("اعتماد البيانات") }
+                    }
                     if (operation.status == "بانتظار التسليم" || operation.status == "يحتاج مراجعة") {
                         TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
                     }
@@ -702,8 +705,14 @@ private fun AddOperationDialog(
                     FilterChip(selected = direction == "صادر", onClick = { direction = "صادر" }, label = { Text("صادر") })
                 }
                 Text("المصدر", fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    sources.forEach { s -> FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 10.sp) }) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sources.chunked(2).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { s ->
+                                FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 11.sp) })
+                            }
+                        }
+                    }
                 }
                 OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("اسم المرسل أو المستفيد") }, singleLine = true)
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("المبلغ") }, singleLine = true)
