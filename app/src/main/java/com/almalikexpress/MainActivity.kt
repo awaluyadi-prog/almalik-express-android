@@ -200,11 +200,25 @@ private fun MainDashboard(database: LocalDatabase) {
     var confirmDay by remember { mutableStateOf(false) }
     var confirmMonth by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedStatus by remember { mutableStateOf("الكل") }
+    var selectedSource by remember { mutableStateOf("كل المصادر") }
+    var statusMenu by remember { mutableStateOf(false) }
+    var sourceMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun reload() { rows = database.listOperations(); refresh++ }
     val daily = remember(refresh) { database.listDailyClosures() }
     val monthly = remember(refresh) { database.listMonthlyClosures() }
-    val visible = rows.filter { (page != "الوارد" || it.direction == "وارد") && (page != "الصادر" || it.direction == "صادر") && (page != "المراجعة والتعديل" || it.status == "يحتاج مراجعة") }
+    val visible = rows.filter { op ->
+        (page != "الوارد" || op.direction == "وارد") &&
+        (page != "الصادر" || op.direction == "صادر") &&
+        (page != "المراجعة والتعديل" || op.status == "يحتاج مراجعة") &&
+        (page != "سجل العمليات" || (
+            (searchQuery.isBlank() || listOf(op.person, op.reference, op.source, op.note, op.amount.toString()).any { it.contains(searchQuery.trim(), ignoreCase = true) }) &&
+            (selectedStatus == "الكل" || op.status == selectedStatus) &&
+            (selectedSource == "كل المصادر" || op.source == selectedSource)
+        ))
+    }
     MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174A73), secondary = Color(0xFFC49A35), background = Color(0xFFF5F7FA))) {
         Scaffold(floatingActionButton = {
             if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
@@ -282,7 +296,42 @@ private fun MainDashboard(database: LocalDatabase) {
                 }
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                     item { Text(if (page == "الوارد") "سجل الوارد" else if (page == "الصادر") "سجل الصادر" else "جميع العمليات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-                    if (visible.isEmpty()) item { Text("لا توجد عمليات في هذا القسم.") }
+                    if (page == "سجل العمليات") {
+                        item {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("بحث بالاسم أو رقم الحوالة أو المصدر أو الملاحظات") },
+                                singleLine = true
+                            )
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f)) {
+                                    OutlinedButton(onClick = { statusMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("الحالة: $selectedStatus") }
+                                    DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
+                                        listOf("الكل", "بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي").forEach { value ->
+                                            DropdownMenuItem(text = { Text(value) }, onClick = { selectedStatus = value; statusMenu = false })
+                                        }
+                                    }
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    OutlinedButton(onClick = { sourceMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(selectedSource) }
+                                    DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                                        (listOf("كل المصادر") + rows.map { it.source }.distinct().sorted()).forEach { value ->
+                                            DropdownMenuItem(text = { Text(value) }, onClick = { selectedSource = value; sourceMenu = false })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            TextButton(onClick = { searchQuery = ""; selectedStatus = "الكل"; selectedSource = "كل المصادر" }) { Text("مسح البحث والتصفية") }
+                            Text("عدد النتائج: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (visible.isEmpty()) item { Text("لا توجد عمليات مطابقة للبحث أو التصفية.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
                             { database.updateStatus(op.id, "تم التسليم"); reload() },
