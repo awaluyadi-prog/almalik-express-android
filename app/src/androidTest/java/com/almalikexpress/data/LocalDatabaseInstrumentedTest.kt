@@ -197,6 +197,8 @@ class LocalDatabaseInstrumentedTest {
 
         context.getSharedPreferences("almalik_database_key", Context.MODE_PRIVATE)
             .edit().clear().commit()
+        context.getSharedPreferences("almalik_local_security", Context.MODE_PRIVATE)
+            .edit().clear().commit()
 
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias("almalik_database_wrapping_key_v1")) {
