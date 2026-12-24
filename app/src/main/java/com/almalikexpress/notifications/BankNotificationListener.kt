@@ -63,7 +63,7 @@ class BankNotificationListener : NotificationListenerService() {
                 append("\nالغرض: ").append(kuraimi.purpose.ifBlank { "غير مذكور" })
                 if (kuraimi.dateMissing) append("\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
                 if (kuraimi.reference.isBlank()) append("\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
-                append("\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
+                append("\nنص الإشعار الأصلي:\n").append(kuraimi.originalText)
             }
             runCatching {
                 withLocalDatabase { db -> db.addIncomingNotification(
