@@ -641,7 +641,9 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val db = database
         db.beginTransaction()
         try {
-            if (isOperationDayClosed(db, id)) return false
+            // A late record in a closed period may still be explicitly canceled as a duplicate;
+            // it must never be approved for delivery or otherwise change the closed snapshot.
+            if (isOperationDayClosed(db, id) && status != "مكرر ملغي") return false
             var oldStatus: String? = null
             db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (c.moveToFirst()) oldStatus = c.getString(0)
