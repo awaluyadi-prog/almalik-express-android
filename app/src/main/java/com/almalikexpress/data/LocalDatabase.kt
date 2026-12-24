@@ -164,7 +164,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         } catch (error: Exception) {
             if (temporary.exists()) context.deleteDatabase(MIGRATING_DATABASE_NAME)
             throw IllegalStateException(
-                "تعذر تشفير قاعدة البيانات القديمة. لم نحذف ملف البيانات الأصلي.",
+                "تعذر تشفير قاعدة البيانات القديمة. لم نحذف ملف البيانات الأصلي. السبب: ${error.javaClass.simpleName}: ${error.message}",
                 error
             )
         }
