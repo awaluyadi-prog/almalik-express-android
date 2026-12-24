@@ -58,9 +58,14 @@ class LocalDatabaseInstrumentedTest {
         val encryptedFile = context.getDatabasePath("almalik_express_secure.db")
         assertTrue(encryptedFile.exists() && encryptedFile.length() > 0L)
         assertThrows(Exception::class.java) {
-            AndroidSQLiteDatabase.openDatabase(
+            val plaintext = AndroidSQLiteDatabase.openDatabase(
                 encryptedFile.absolutePath, null, AndroidSQLiteDatabase.OPEN_READONLY
             )
+            try {
+                plaintext.rawQuery("SELECT name FROM sqlite_master", null).use { it.moveToFirst() }
+            } finally {
+                plaintext.close()
+            }
         }
 
         val reopened = LocalDatabase(context)
@@ -108,6 +113,25 @@ class LocalDatabaseInstrumentedTest {
         assertEquals("تم التسليم", database.listOperations().single().status)
         assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
         database.close()
+    }
+
+    @Test
+    fun refusesToReplaceMissingKeystoreKeyForExistingEncryptedDatabase() {
+        val database = LocalDatabase(context)
+        database.addOperation(
+            "وارد", "محفظة شلن", "سجل محمي", 300.0, "YER",
+            "KEY-LOSS-001", "بانتظار التسليم", ""
+        )
+        database.close()
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        keyStore.deleteEntry("almalik_database_wrapping_key_v1")
+
+        assertThrows(IllegalStateException::class.java) {
+            LocalDatabase(context)
+        }
+        val secureFile = context.getDatabasePath("almalik_express_secure.db")
+        assertTrue(secureFile.exists() && secureFile.length() > 0L)
     }
 
     @Test
