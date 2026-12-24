@@ -1,0 +1,71 @@
+package com.almalikexpress.notifications
+
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+data class ParsedKuraimiTransfer(
+    val sender: String,
+    val recipient: String,
+    val account: String,
+    val amount: Double,
+    val currency: String,
+    val reference: String,
+    val createdAt: Long,
+    val purpose: String,
+    val originalText: String
+)
+
+/** Parser for the supplied Al Kuraimi / Um Floos / Kuraimi Jawal incoming alert. */
+object KuraimiNotificationParser {
+    fun parse(raw: String): ParsedKuraimiTransfer? {
+        val text = normalizeDigits(raw).replace('٬', ',').replace('٫', '.')
+        if (!(text.contains("بنك الكريمي") || text.contains("كريمي جوال") || text.contains("أم فلوس"))) return null
+        if (!(text.contains("تم تنفيذ عملية تحويل مالي") || text.contains("المبلغ المحوَّل") || text.contains("المبلغ المحول"))) return null
+
+        fun field(regex: Regex): String =
+            regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ', '،').orEmpty()
+
+        val sender = field(Regex("(?is)اسم المرسل\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
+        val recipient = field(Regex("(?is)اسم المستلم\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
+            .ifBlank { field(Regex("(?is)المحترم/ة\\s*:\\s*\\[?([^\\]\\r\\n•]+)")) }
+        val account = field(Regex("(?is)رقم الحساب\\s*/\\s*المحفظة\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
+        val amountText = Regex("(?is)المبلغ المحوَّل?\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)").find(text)
+            ?: return null
+        val amount = amountText.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        val currencyText = field(Regex("(?is)العملة\\s*:\\s*([^\\]\\r\\n•]+)"))
+        val currency = when {
+            currencyText.contains("يمني") -> "YER"
+            currencyText.contains("سعودي") -> "SAR"
+            currencyText.contains("دولار") -> "USD"
+            else -> return null
+        }
+        val reference = field(Regex("(?is)الرقم المرجعي للحوالة\\s*\\([^)]*\\)\\s*:\\s*([0-9]+)"))
+            .ifBlank { field(Regex("(?is)الرقم المرجعي للحوالة\\s*:\\s*\\[?([0-9]+)")) }
+        if (reference.isBlank()) return null
+
+        val dateTime = Regex("(?is)تاريخ ووقت التحويل\\s*:\\s*\\[?([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})\\]?\\s*-\\s*\\[?([0-9]{1,2}:[0-9]{2})").find(text)
+            ?: return null
+        val timestamp = runCatching {
+            SimpleDateFormat("d/M/yyyy H:mm", Locale.US).apply { isLenient = false }
+                .parse("${dateTime.groupValues[1]} ${dateTime.groupValues[2]}")?.time
+        }.getOrNull() ?: return null
+        val purpose = field(Regex("(?is)الغرض من التحويل\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
+        return ParsedKuraimiTransfer(sender, recipient, account, amount, currency, reference, timestamp, purpose, raw)
+    }
+
+    private fun normalizeDigits(value: String): String {
+        val arabic = "٠١٢٣٤٥٦٧٨٩"
+        val persian = "۰۱۲۳۴۵۶۷۸۹"
+        return buildString(value.length) {
+            value.forEach { ch ->
+                val a = arabic.indexOf(ch)
+                val p = persian.indexOf(ch)
+                append(when {
+                    a >= 0 -> ('0'.code + a).toChar()
+                    p >= 0 -> ('0'.code + p).toChar()
+                    else -> ch
+                })
+            }
+        }
+    }
+}
