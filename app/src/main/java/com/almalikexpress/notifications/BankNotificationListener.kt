@@ -47,6 +47,29 @@ class BankNotificationListener : NotificationListenerService() {
             return
         }
 
+
+        val kuraimi = KuraimiNotificationParser.parse(message)
+        if (kuraimi != null) {
+            val kuraimiNote = buildString {
+                append("المستلم: ").append(kuraimi.recipient.ifBlank { "غير محدد" })
+                append("\\nرقم الحساب/المحفظة: ").append(kuraimi.account.ifBlank { "غير مكتمل في الإشعار" })
+                append("\\nالغرض: ").append(kuraimi.purpose.ifBlank { "غير مذكور" })
+                append("\\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
+            }
+            runCatching {
+                LocalDatabase(applicationContext).addIncomingNotification(
+                    person = kuraimi.sender.ifBlank { kuraimi.recipient },
+                    amount = kuraimi.amount,
+                    currency = kuraimi.currency,
+                    reference = kuraimi.reference,
+                    createdAt = kuraimi.createdAt,
+                    note = kuraimiNote,
+                    source = "بنك الكريمي"
+                )
+            }
+            return
+        }
+
         val sharq = SharqNotificationParser.parse(message) ?: return
         val sharqNote = buildString {
             append("المستلم: ").append(sharq.recipient.ifBlank { "غير محدد" })
