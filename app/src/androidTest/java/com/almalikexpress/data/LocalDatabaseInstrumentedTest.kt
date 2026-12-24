@@ -253,10 +253,17 @@ class LocalDatabaseInstrumentedTest {
         ))
         val operation = database.listOperations().single()
         assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        val sameDisplayedMinute = (operation.createdAt / 60_000L) * 60_000L
         assertTrue(database.updateOperation(
             operation.id, operation.direction, operation.source, operation.person,
             operation.amount, operation.currency, operation.reference, operation.note,
-            operation.createdAt + 60_000L
+            sameDisplayedMinute
+        ))
+        assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertTrue(database.updateOperation(
+            operation.id, operation.direction, operation.source, operation.person,
+            operation.amount, operation.currency, operation.reference, operation.note,
+            sameDisplayedMinute + 60_000L
         ))
         assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
         database.close()
