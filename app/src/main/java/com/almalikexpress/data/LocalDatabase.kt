@@ -85,7 +85,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (!integrityOk) return false
 
                     val cipherIntegrityOk = candidate.rawQuery("PRAGMA cipher_integrity_check", null).use {
-                        it.moveToFirst() && it.getString(0).equals("ok", ignoreCase = true)
+                        // SQLCipher returns rows only for failed page HMAC checks; no rows means success.
+                        !it.moveToFirst()
                     }
                     if (!cipherIntegrityOk) return false
 
