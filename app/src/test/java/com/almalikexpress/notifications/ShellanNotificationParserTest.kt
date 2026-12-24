@@ -29,6 +29,13 @@ class ShellanNotificationParserTest {
         assertEquals(expected, parsed.createdAt)
     }
 
+    @Test fun keepsTransferWithMissingDateForManualReview() {
+        val incomplete = sample.replace(Regex("(?m)^.*التاريخ والوقت:.*\\n?"), "")
+        val parsed = ShellanNotificationParser.parse(incomplete)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.dateMissing)
+    }
+
     @Test fun rejectsUnrelatedNotification() {
         assertNull(ShellanNotificationParser.parse("تم استلام رسالة جديدة"))
     }
