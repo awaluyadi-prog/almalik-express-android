@@ -69,6 +69,29 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun reviewRecordCanBeApprovedBeforeDelivery() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "مستلم للمراجعة",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "REVIEW-001",
+            createdAt = System.currentTimeMillis(),
+            note = "اختبار اعتماد البيانات",
+            source = "محفظة شلن",
+            requiresReview = true
+        ))
+        val operation = database.listOperations().single()
+        assertEquals("يحتاج مراجعة", operation.status)
+        assertFalse(database.updateStatus(operation.id, "تم التسليم"))
+        assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertTrue(database.updateStatus(operation.id, "تم التسليم"))
+        assertEquals("تم التسليم", database.listOperations().single().status)
+        assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        database.close()
+    }
+
+    @Test
     fun migratesLegacyPlainDatabaseAndPreservesOperationRows() {
         val legacyFile = context.getDatabasePath("almalik_express.db")
         legacyFile.parentFile?.mkdirs()
