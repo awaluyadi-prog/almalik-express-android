@@ -541,16 +541,6 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
         set(java.util.Calendar.DAY_OF_MONTH, 1)
         add(java.util.Calendar.MONTH, 1)
     }.timeInMillis
-    val valid = operations.filter {
-        it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" &&
-            (selectedSource == "كل المصادر" || it.source == selectedSource)
-    }
-    val excluded = operations.count {
-        it.status == "يحتاج مراجعة" && (selectedSource == "كل المصادر" || it.source == selectedSource)
-    }
-    val duplicates = operations.count {
-        it.status == "مكرر ملغي" && (selectedSource == "كل المصادر" || it.source == selectedSource)
-    }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("التقرير اليومي والشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -572,18 +562,25 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
                 Triple("اليوم", dayStart, dayEnd),
                 Triple("هذا الشهر", monthStart, monthEnd)
             ).forEach { (period, start, end) ->
+                val periodRows = operations.filter {
+                    it.createdAt >= start && it.createdAt < end &&
+                        (selectedSource == "كل المصادر" || it.source == selectedSource)
+                }
+                val validRows = periodRows.filter {
+                    it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة"
+                }
+                val reviewCount = periodRows.count { it.status == "يحتاج مراجعة" }
+                val duplicateCount = periodRows.count { it.status == "مكرر ملغي" }
                 Text(period, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 listOf("YER", "SAR", "USD").forEach { code ->
-                    val rows = valid.filter {
-                        it.currency == code && it.createdAt >= start && it.createdAt < end
-                    }
+                    val rows = validRows.filter { it.currency == code }
                     val incoming = rows.filter { it.direction == "وارد" }.sumOf { it.amount }
                     val outgoing = rows.filter { it.direction == "صادر" }.sumOf { it.amount }
                     Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 12.sp)
                 }
+                Text("تم التسليم: ${validRows.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${validRows.count { it.status == "بانتظار التسليم" }}")
+                Text("تحتاج مراجعة: $reviewCount  •  مكرر ملغي: $duplicateCount", fontSize = 11.sp)
             }
-            Text("تم التسليم: ${valid.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${valid.count { it.status == "بانتظار التسليم" }}")
-            Text("تحتاج مراجعة: $excluded  •  مكرر ملغي: $duplicates", fontSize = 11.sp)
             Text("التقرير حسب تاريخ تسجيل العملية. لا تدخل عمليات المراجعة أو المكرر الملغي في الإجماليات.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
