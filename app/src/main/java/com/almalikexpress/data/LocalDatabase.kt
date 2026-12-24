@@ -565,7 +565,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             if (reference != previousReference || source != previousSource) {
                 effectiveNote = effectiveNote.replace("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.", "").trim()
             }
-            if (previousTimestamp != createdAt) {
+            val dateMinuteChanged = previousTimestamp?.let {
+                Math.floorDiv(it, 60_000L) != Math.floorDiv(createdAt, 60_000L)
+            } == true
+            if (dateMinuteChanged) {
                 effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
             }
             val next = linkedMapOf(
