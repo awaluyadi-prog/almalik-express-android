@@ -125,6 +125,19 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             try {
                 oldVersion = source.version
                 sourceCounts = tableRowCounts(source)
+                // SQLCipher ATTACH may fail to create a brand-new file in the app
+                // database directory on some Android builds. Create the empty target
+                // first; sqlcipher_export will populate it with the encrypted schema.
+                temporary.parentFile?.let { parent ->
+                    check(parent.exists() || parent.mkdirs()) {
+                        "تعذر إنشاء مجلد قاعدة البيانات المؤقتة."
+                    }
+                }
+                if (!temporary.exists()) {
+                    check(temporary.createNewFile()) {
+                        "تعذر إنشاء ملف قاعدة البيانات المؤقتة."
+                    }
+                }
                 val targetPath = temporary.absolutePath.replace("'", "''")
                 val safePassphrase = passphrase.replace("'", "''")
                 source.rawExecSQL(
