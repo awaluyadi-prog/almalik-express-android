@@ -204,7 +204,7 @@ private fun MainDashboard(database: LocalDatabase) {
     fun reload() { rows = database.listOperations(); refresh++ }
     val daily = remember(refresh) { database.listDailyClosures() }
     val monthly = remember(refresh) { database.listMonthlyClosures() }
-    val visible = rows.filter { (page != "الوارد" || it.direction == "وارد") && (page != "الصادر" || it.direction == "صادر") }
+    val visible = rows.filter { (page != "الوارد" || it.direction == "وارد") && (page != "الصادر" || it.direction == "صادر") && (page != "المراجعة والتعديل" || it.status == "يحتاج مراجعة") }
     MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174A73), secondary = Color(0xFFC49A35), background = Color(0xFFF5F7FA))) {
         Scaffold(floatingActionButton = {
             if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
@@ -237,7 +237,7 @@ private fun MainDashboard(database: LocalDatabase) {
                     item {
                         Text("الأقسام", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("سجل العمليات", "التقارير", "الأرشيف", "الإقفالات", "الإشعارات").forEach { name ->
+                            listOf("المراجعة والتعديل", "سجل العمليات", "التقارير", "الإقفالات", "الأرشيف", "الإعدادات").forEach { name ->
                                 Card(onClick = { page = name }) {
                                     Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(name, fontWeight = FontWeight.SemiBold)
@@ -258,6 +258,26 @@ private fun MainDashboard(database: LocalDatabase) {
                                 false, {}, { audit = op })
                         }
                         if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
+                    }
+                }
+                if (page == "المراجعة والتعديل") {
+                    item {
+                        Card {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. يمكنك فتح العملية وتعديلها أو معالجة حالتها.")
+                                Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (visible.isEmpty()) item { Text("لا توجد حوالات تحتاج إلى مراجعة حالياً.") }
+                    else items(visible, key = { it.id }) { op ->
+                        OperationCard(op,
+                            { database.updateStatus(op.id, "تم التسليم"); reload() },
+                            { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
+                            { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                            { editing = op; addDirection = op.direction; add = true },
+                            false, {}, { audit = op })
                     }
                 }
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
@@ -291,7 +311,7 @@ private fun MainDashboard(database: LocalDatabase) {
                         } }
                     }
                 }
-                if (page == "الإشعارات") item {
+                if (page == "الإعدادات") item {
                     val key = "enabled_notification_listeners"
                     val component = context.packageName + "/com.almalikexpress.notifications.BankNotificationListener"
                     val enabled = android.provider.Settings.Secure.getString(context.contentResolver, key)?.contains(component) == true
@@ -299,7 +319,7 @@ private fun MainDashboard(database: LocalDatabase) {
                         Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
                         Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
-                        Text("استخراج بيانات شلن والقطيبي والكريمي لم يُفعّل بعد، ويحتاج اختبار إشعاراتها الحقيقية.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        Text("قراءة إشعارات محفظة شلن وبنك الشرق اليمني وبنك الكريمي تحتاج اختباراً عملياً على الهاتف.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     } }
                 }
             }
