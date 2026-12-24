@@ -137,6 +137,22 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun lateNotificationInClosedPeriodCanOnlyBeCanceledAsDuplicate() {
+        val database = LocalDatabase(context)
+        assertEquals("closed", database.closeToday())
+        assertTrue(database.addIncomingNotification(
+            "مرسل متأخر", 450.0, "YER", "LATE-001",
+            System.currentTimeMillis(), "إشعار وصل بعد الإقفال", "محفظة شلن"
+        ))
+        val late = database.listOperations().single()
+        assertEquals("يحتاج مراجعة", late.status)
+        assertFalse(database.updateStatus(late.id, "بانتظار التسليم"))
+        assertTrue(database.updateStatus(late.id, "مكرر ملغي"))
+        assertEquals(0, database.listDailyClosures().single().duplicateCount)
+        database.close()
+    }
+
+    @Test
     fun repeatedIncomingReferenceIsSavedForOperatorDuplicateDecision() {
         val database = LocalDatabase(context)
         val now = System.currentTimeMillis()
