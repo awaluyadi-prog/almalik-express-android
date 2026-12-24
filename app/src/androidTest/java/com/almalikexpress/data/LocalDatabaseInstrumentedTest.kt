@@ -137,6 +137,29 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun manualEntryWithoutReferenceStartsInReview() {
+        val database = LocalDatabase(context)
+        val id = database.addOperation(
+            "وارد", "محفظة شلن", "مستلم يدوي", 700.0, "YER",
+            "", "يحتاج مراجعة", ""
+        )
+        var operation = database.listOperations().single()
+        assertEquals(id, operation.id)
+        assertEquals("يحتاج مراجعة", operation.status)
+        assertFalse(database.updateStatus(id, "بانتظار التسليم"))
+        assertTrue(operation.note.contains("رقم المرجع غير موجود"))
+        assertTrue(database.updateOperation(
+            id, operation.direction, operation.source, operation.person,
+            operation.amount, operation.currency, "MANUAL-REF-001",
+            operation.note, operation.createdAt
+        ))
+        operation = database.listOperations().single()
+        assertFalse(operation.note.contains("رقم المرجع غير موجود"))
+        assertTrue(database.updateStatus(id, "بانتظار التسليم"))
+        database.close()
+    }
+
+    @Test
     fun cannotApproveReviewUntilMissingReferenceIsCompleted() {
         val database = LocalDatabase(context)
         assertTrue(database.addIncomingNotification(
