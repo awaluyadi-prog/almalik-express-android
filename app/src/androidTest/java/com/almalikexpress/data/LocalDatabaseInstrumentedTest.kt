@@ -49,6 +49,7 @@ class LocalDatabaseInstrumentedTest {
         assertEquals(1, database.listOperations().size)
         assertEquals("closed", database.closeToday())
         assertFalse(database.updateStatus(id, "تم التسليم"))
+        assertFalse(database.updateStatus(id, "مكرر ملغي"))
         assertThrows(IllegalStateException::class.java) {
             database.addOperation(
                 "صادر", "بنك الكريمي", "مستفيد", 100.0, "SAR",
