@@ -399,6 +399,47 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         return database.insertOrThrow("operations", null, values)
     }
 
+
+    /**
+     * Stores a parsed Shلن incoming notification locally.
+     * Returns false when the same source/reference has already been recorded.
+     */
+    fun addIncomingNotification(
+        person: String,
+        amount: Double,
+        currency: String,
+        reference: String,
+        createdAt: Long,
+        note: String
+    ): Boolean {
+        val db = database
+        db.beginTransaction()
+        try {
+            if (reference.isNotBlank()) {
+                db.query("operations", arrayOf("id"), "source=? AND reference=?",
+                    arrayOf("محفظة شلن", reference), null, null, null).use {
+                    if (it.moveToFirst()) return false
+                }
+            }
+            val values = ContentValues().apply {
+                put("direction", "وارد")
+                put("source", "محفظة شلن")
+                put("person", person.ifBlank { "غير محدد" })
+                put("amount", amount)
+                put("currency", currency)
+                put("reference", reference)
+                put("created_at", createdAt)
+                put("status", if (person.isBlank() || reference.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم")
+                put("note", note)
+            }
+            db.insertOrThrow("operations", null, values)
+            db.setTransactionSuccessful()
+            return true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun listOperations(): List<MoneyOperation> {
         val result = mutableListOf<MoneyOperation>()
         database.query("operations", null, null, null, null, null, "created_at DESC, id DESC").use { c ->
