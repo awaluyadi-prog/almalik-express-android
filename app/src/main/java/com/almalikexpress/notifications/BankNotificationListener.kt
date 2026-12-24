@@ -35,6 +35,8 @@ class BankNotificationListener : NotificationListenerService() {
                 append("المستلم: ").append(shellan.recipient.ifBlank { "غير محدد" })
                 append(" | رقم المحفظة: ").append(shellan.walletPhone.ifBlank { "غير محدد" })
                 append("\nالمرسل: ").append(shellan.sender.ifBlank { "غير محدد" })
+                if (shellan.dateMissing) append("\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+                if (shellan.reference.isBlank()) append("\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 append("\nنص الإشعار الأصلي:\n").append(shellan.originalText)
             }
             runCatching {
@@ -57,11 +59,11 @@ class BankNotificationListener : NotificationListenerService() {
         if (kuraimi != null) {
             val kuraimiNote = buildString {
                 append("المستلم: ").append(kuraimi.recipient.ifBlank { "غير محدد" })
-                append("\\nرقم الحساب/المحفظة: ").append(kuraimi.account.ifBlank { "غير مكتمل في الإشعار" })
-                append("\\nالغرض: ").append(kuraimi.purpose.ifBlank { "غير مذكور" })
-                if (kuraimi.dateMissing) append("\\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
-                if (kuraimi.reference.isBlank()) append("\\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
-                append("\\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
+                append("\nرقم الحساب/المحفظة: ").append(kuraimi.account.ifBlank { "غير مكتمل في الإشعار" })
+                append("\nالغرض: ").append(kuraimi.purpose.ifBlank { "غير مذكور" })
+                if (kuraimi.dateMissing) append("\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+                if (kuraimi.reference.isBlank()) append("\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
+                append("\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
             }
             runCatching {
                 withLocalDatabase { db -> db.addIncomingNotification(
@@ -83,6 +85,8 @@ class BankNotificationListener : NotificationListenerService() {
             append("المستلم: ").append(sharq.recipient.ifBlank { "غير محدد" })
             append("\nالمرسل: ").append(sharq.sender.ifBlank { "غير محدد" })
             append("\nالخدمة: ").append(sharq.service)
+            if (sharq.dateMissing) append("\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+            if (sharq.reference.isBlank()) append("\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
             append("\nنص الإشعار الأصلي:\n").append(sharq.originalText)
         }
         runCatching {
