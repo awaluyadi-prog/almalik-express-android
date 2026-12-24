@@ -41,7 +41,8 @@ class BankNotificationListener : NotificationListenerService() {
                     reference = shellan.reference,
                     createdAt = shellan.createdAt,
                     note = note,
-                    source = "محفظة شلن"
+                    source = "محفظة شلن",
+                    requiresReview = shellan.dateMissing
                 )
             }
             return
@@ -54,6 +55,8 @@ class BankNotificationListener : NotificationListenerService() {
                 append("المستلم: ").append(kuraimi.recipient.ifBlank { "غير محدد" })
                 append("\\nرقم الحساب/المحفظة: ").append(kuraimi.account.ifBlank { "غير مكتمل في الإشعار" })
                 append("\\nالغرض: ").append(kuraimi.purpose.ifBlank { "غير مذكور" })
+                if (kuraimi.dateMissing) append("\\nتاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+                if (kuraimi.reference.isBlank()) append("\\nرقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 append("\\nنص الإشعار الأصلي:\\n").append(kuraimi.originalText)
             }
             runCatching {
@@ -64,7 +67,8 @@ class BankNotificationListener : NotificationListenerService() {
                     reference = kuraimi.reference,
                     createdAt = kuraimi.createdAt,
                     note = kuraimiNote,
-                    source = "بنك الكريمي"
+                    source = "بنك الكريمي",
+                    requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank()
                 )
             }
             return
@@ -85,7 +89,8 @@ class BankNotificationListener : NotificationListenerService() {
                 reference = sharq.reference,
                 createdAt = sharq.createdAt,
                 note = sharqNote,
-                source = "بنك الشرق اليمني"
+                source = "بنك الشرق اليمني",
+                requiresReview = sharq.dateMissing || sharq.reference.isBlank()
             )
         }
     }
