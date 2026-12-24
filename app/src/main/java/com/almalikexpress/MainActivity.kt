@@ -661,7 +661,13 @@ private fun AuditDialog(
             edits.forEach { edit ->
                 val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(edit.changedAt))
                 Text(edit.fieldName, fontWeight = FontWeight.Medium)
-                Text("${edit.oldValue} ← ${edit.newValue}", fontSize = 12.sp)
+                val oldValue = if (edit.fieldName == "تاريخ العملية") runCatching {
+                    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(edit.oldValue.toLong()))
+                }.getOrDefault(edit.oldValue) else edit.oldValue
+                val newValue = if (edit.fieldName == "تاريخ العملية") runCatching {
+                    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(edit.newValue.toLong()))
+                }.getOrDefault(edit.newValue) else edit.newValue
+                Text("$oldValue ← $newValue", fontSize = 12.sp)
                 Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Divider()
             }
