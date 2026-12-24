@@ -280,6 +280,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val db = database
         db.beginTransaction()
         try {
+            if (isMonthClosed(db, start)) return "month_closed"
             db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use {
                 if (it.moveToFirst()) return "already_closed"
             }
