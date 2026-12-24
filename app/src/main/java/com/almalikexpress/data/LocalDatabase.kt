@@ -410,20 +410,21 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         currency: String,
         reference: String,
         createdAt: Long,
-        note: String
+        note: String,
+        source: String = "محفظة شلن"
     ): Boolean {
         val db = database
         db.beginTransaction()
         try {
             if (reference.isNotBlank()) {
                 db.query("operations", arrayOf("id"), "source=? AND reference=?",
-                    arrayOf("محفظة شلن", reference), null, null, null).use {
+                    arrayOf(source, reference), null, null, null).use {
                     if (it.moveToFirst()) return false
                 }
             }
             val values = ContentValues().apply {
                 put("direction", "وارد")
-                put("source", "محفظة شلن")
+                put("source", source)
                 put("person", person.ifBlank { "غير محدد" })
                 put("amount", amount)
                 put("currency", currency)
