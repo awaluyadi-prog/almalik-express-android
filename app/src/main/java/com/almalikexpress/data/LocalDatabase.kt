@@ -549,10 +549,18 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (it.moveToFirst()) return false
                 }
             }
+            val previousTimestamp = old.getAsString("created_at")?.toLongOrNull()
+            var effectiveNote = note
+            if (reference.isNotBlank()) {
+                effectiveNote = effectiveNote.replace("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.", "").trim()
+            }
+            if (previousTimestamp != createdAt) {
+                effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
+            }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
                 "amount" to amount.toString(), "currency" to currency,
-                "reference" to reference, "note" to note, "created_at" to createdAt.toString()
+                "reference" to reference, "note" to effectiveNote, "created_at" to createdAt.toString()
             )
             val labels = mapOf(
                 "direction" to "نوع العملية", "source" to "المصدر", "person" to "الاسم",
@@ -569,7 +577,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             }
             val changed = db.update("operations", ContentValues().apply {
                 put("direction", direction); put("source", source); put("person", person)
-                put("amount", amount); put("currency", currency); put("reference", reference); put("note", note); put("created_at", createdAt)
+                put("amount", amount); put("currency", currency); put("reference", reference); put("note", effectiveNote); put("created_at", createdAt)
             }, "id=?", arrayOf(id.toString()))
             if (changed != 1) return false
             db.setTransactionSuccessful()
