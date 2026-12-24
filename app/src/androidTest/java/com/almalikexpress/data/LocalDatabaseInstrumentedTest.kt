@@ -137,6 +137,24 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun cannotApproveReviewUntilMissingReferenceIsCompleted() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "مستلم معروف",
+            amount = 850.0,
+            currency = "YER",
+            reference = "",
+            createdAt = System.currentTimeMillis(),
+            note = "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.",
+            source = "محفظة شلن"
+        ))
+        val operation = database.listOperations().single()
+        assertEquals("يحتاج مراجعة", operation.status)
+        assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        database.close()
+    }
+
+    @Test
     fun refusesToReplaceMissingKeystoreKeyForExistingEncryptedDatabase() {
         val database = LocalDatabase(context)
         database.addOperation(
