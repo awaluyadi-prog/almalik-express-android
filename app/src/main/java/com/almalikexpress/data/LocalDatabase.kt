@@ -500,6 +500,45 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         }
     }
 
+    /**
+     * Atomically confirms delivery for a selected batch. Any invalid, already changed,
+     * or closed-period operation rejects the whole batch.
+     */
+    fun markDeliveredBatch(ids: Set<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val db = database
+        db.beginTransaction()
+        try {
+            val now = System.currentTimeMillis()
+            val eligible = mutableListOf<Long>()
+            ids.forEach { id ->
+                var status: String? = null
+                db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use {
+                    if (it.moveToFirst()) status = it.getString(0)
+                }
+                if (status != "بانتظار التسليم" || isOperationDayClosed(db, id)) return 0
+                eligible += id
+            }
+            eligible.forEach { id ->
+                val changed = db.update("operations", ContentValues().apply {
+                    put("status", "تم التسليم")
+                    put("delivered_at", now)
+                }, "id=? AND status=?", arrayOf(id.toString(), "بانتظار التسليم"))
+                if (changed != 1) return 0
+                db.insertOrThrow("operation_audit", null, ContentValues().apply {
+                    put("operation_id", id)
+                    put("old_status", "بانتظار التسليم")
+                    put("new_status", "تم التسليم")
+                    put("changed_at", now)
+                })
+            }
+            db.setTransactionSuccessful()
+            return eligible.size
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun updateStatus(id: Long, status: String) {
         val db = database
         db.beginTransaction()
