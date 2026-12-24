@@ -353,7 +353,7 @@ private fun MainDashboard(database: LocalDatabase) {
                             { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
                             { database.updateStatus(op.id, "مكرر ملغي"); reload() },
                             { editing = op; addDirection = op.direction; add = true },
-                            false, {}, { audit = op })
+                            false, {}, { audit = op }, showSelection = true)
                     }
                 }
                 if (page == "التقارير") item { PeriodReportCard(rows) }
@@ -514,7 +514,8 @@ private fun OperationCard(
     onEdit: () -> Unit,
     selected: Boolean,
     onSelect: (Boolean) -> Unit,
-    onAudit: () -> Unit
+    onAudit: () -> Unit,
+    showSelection: Boolean = false
 ) {
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
@@ -523,7 +524,9 @@ private fun OperationCard(
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = selected, enabled = operation.status == "بانتظار التسليم", onCheckedChange = onSelect)
+                    if (showSelection && operation.status == "بانتظار التسليم") {
+                        Checkbox(checked = selected, onCheckedChange = onSelect)
+                    }
                     Text(operation.source, fontWeight = FontWeight.Bold)
                 }
                 Text(operation.status, color = if (operation.status == "تم التسليم") Color(0xFF18794E) else MaterialTheme.colorScheme.primary)
@@ -541,9 +544,13 @@ private fun OperationCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onEdit) { Text("تعديل") }
                     TextButton(onClick = onAudit) { Text("السجل") }
-                    if (operation.status != "تم التسليم") TextButton(onClick = onDelivered) { Text("تم التسليم") }
-                    TextButton(onClick = onReview) { Text("مراجعة") }
-                    TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
+                    if (operation.status == "بانتظار التسليم") {
+                        TextButton(onClick = onDelivered) { Text("تم التسليم") }
+                        TextButton(onClick = onReview) { Text("مراجعة") }
+                    }
+                    if (operation.status == "بانتظار التسليم" || operation.status == "يحتاج مراجعة") {
+                        TextButton(onClick = onDuplicate) { Text("مكرر ملغي") }
+                    }
                 }
             }
         }
