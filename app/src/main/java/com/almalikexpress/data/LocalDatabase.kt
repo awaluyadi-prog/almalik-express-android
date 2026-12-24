@@ -461,8 +461,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
 
     /**
-     * Stores a parsed Shلن incoming notification locally.
-     * Returns false when the same source/reference has already been recorded.
+     * Stores every parsed incoming notification locally. Repeated source/reference values
+     * are retained in review so the operator can resolve them as corrected data or duplicates.
      */
     fun addIncomingNotification(
         person: String,
@@ -481,18 +481,20 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val db = database
         db.beginTransaction()
         try {
+            var duplicateReference = false
             if (reference.isNotBlank()) {
                 db.query("operations", arrayOf("id"), "source=? AND reference=?",
                     arrayOf(source, reference), null, null, null).use {
-                    if (it.moveToFirst()) return false
+                    duplicateReference = it.moveToFirst()
                 }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
+                if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
                 if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
@@ -554,9 +556,14 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 }
             }
             val previousTimestamp = old.getAsString("created_at")?.toLongOrNull()
+            val previousReference = old.getAsString("reference") ?: ""
+            val previousSource = old.getAsString("source") ?: ""
             var effectiveNote = note
             if (reference.isNotBlank()) {
                 effectiveNote = effectiveNote.replace("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.", "").trim()
+            }
+            if (reference != previousReference || source != previousSource) {
+                effectiveNote = effectiveNote.replace("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.", "").trim()
             }
             if (previousTimestamp != createdAt) {
                 effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
@@ -661,6 +668,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             "تاريخ الإشعار غير مكتمل",
                             "تاريخ الإشعار غير صالح",
                             "رقم المرجع غير موجود",
+                            "رقم المرجع مكرر",
                             "فترة مقفلة"
                         )
                         reviewReady = person.isNotBlank() && person != "غير محدد" &&
