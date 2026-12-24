@@ -11,6 +11,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -708,7 +710,10 @@ private fun AddOperationDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "إضافة عملية" else "تعديل العملية") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = direction == "وارد", onClick = { direction = "وارد" }, label = { Text("وارد") })
                     FilterChip(selected = direction == "صادر", onClick = { direction = "صادر" }, label = { Text("صادر") })
@@ -738,8 +743,10 @@ private fun AddOperationDialog(
             TextButton(onClick = {
                 val parsed = amount.trim().replace(",", "").toDoubleOrNull()
                 val parsedDate = if (initial == null) System.currentTimeMillis() else runCatching {
-                    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).apply { isLenient = false }
-                        .parse(operationDate.trim())?.time
+                    val value = operationDate.trim()
+                    val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).apply { isLenient = false }
+                    val position = java.text.ParsePosition(0)
+                    formatter.parse(value, position)?.takeIf { position.index == value.length }?.time
                 }.getOrNull()
                 when {
                     person.isBlank() -> error = "أدخل اسم المرسل أو المستفيد."
