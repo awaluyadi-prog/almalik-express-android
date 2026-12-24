@@ -151,6 +151,35 @@ class LocalDatabaseInstrumentedTest {
         val operation = database.listOperations().single()
         assertEquals("يحتاج مراجعة", operation.status)
         assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertTrue(database.updateOperation(
+            operation.id, operation.direction, operation.source, operation.person,
+            operation.amount, operation.currency, "REF-RESTORED", operation.note, operation.createdAt
+        ))
+        assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
+        database.close()
+    }
+
+    @Test
+    fun missingDateMustBeChangedBeforeReviewCanBeApproved() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "مستلم معروف",
+            amount = 900.0,
+            currency = "YER",
+            reference = "DATE-REVIEW-001",
+            createdAt = System.currentTimeMillis(),
+            note = "تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.",
+            source = "محفظة شلن",
+            requiresReview = true
+        ))
+        val operation = database.listOperations().single()
+        assertFalse(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertTrue(database.updateOperation(
+            operation.id, operation.direction, operation.source, operation.person,
+            operation.amount, operation.currency, operation.reference, operation.note,
+            operation.createdAt + 60_000L
+        ))
+        assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
         database.close()
     }
 
