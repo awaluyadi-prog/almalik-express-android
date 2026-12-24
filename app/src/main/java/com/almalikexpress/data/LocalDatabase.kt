@@ -492,7 +492,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         requiresReview: Boolean = false
     ): Boolean {
         require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) {
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
             "بيانات المبلغ أو العملة أو المصدر غير صالحة."
         }
         val db = database
