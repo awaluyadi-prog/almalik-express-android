@@ -523,7 +523,7 @@ private fun MainDashboard(database: LocalDatabase) {
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
                     runCatching { database.addOperation(d, src, person, amount, currency, ref, if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note) }
-                        .onSuccess { message = "تم حفظ العملية." }
+                        .onSuccess { message = if (ref.isBlank()) "تم حفظ العملية في قسم المراجعة؛ استكمل رقم المرجع لاعتمادها." else "تم حفظ العملية." }
                         .onFailure { message = it.message ?: "تعذر حفظ العملية." }
                 } else {
                     val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
