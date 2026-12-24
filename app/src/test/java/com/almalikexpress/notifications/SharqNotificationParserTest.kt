@@ -35,6 +35,13 @@ class SharqNotificationParserTest {
         assertEquals(expected, parsed!!.createdAt)
     }
 
+    @Test fun keepsTransferWithMissingDateForManualReview() {
+        val incomplete = sample.replace(Regex("(?m)^.*تاريخ التحويل:.*\\n?"), "")
+        val parsed = SharqNotificationParser.parse(incomplete)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.dateMissing)
+    }
+
     @Test fun rejectsUnrelatedNotification() {
         assertNull(SharqNotificationParser.parse("تم استلام رسالة جديدة"))
     }
