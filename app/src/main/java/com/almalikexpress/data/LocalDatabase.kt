@@ -131,7 +131,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     "ATTACH DATABASE '$targetPath' AS encrypted KEY '$safePassphrase'"
                 )
                 try {
-                    source.rawExecSQL("SELECT sqlcipher_export('encrypted')")
+                    // sqlcipher_export is a SELECT function; execute it as a query
+                    // and consume the result instead of sending it through execSQL.
+                    source.rawQuery("SELECT sqlcipher_export('encrypted')", null).use { result ->
+                        check(result.moveToFirst()) { "لم يُرجع تصدير قاعدة البيانات نتيجة." }
+                    }
                 } finally {
                     source.rawExecSQL("DETACH DATABASE encrypted")
                 }
