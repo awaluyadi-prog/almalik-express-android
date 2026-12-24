@@ -20,10 +20,12 @@ object PinStore {
         require(pin.length == 6 && pin.all { it.isDigit() })
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = derive(pin, salt)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(SALT_KEY, salt.toHex())
-            .putString(HASH_KEY, hash.toHex())
-            .commit()
+        check(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(SALT_KEY, salt.toHex())
+                .putString(HASH_KEY, hash.toHex())
+                .commit()
+        ) { "تعذر حفظ رمز الحماية على هذا الجهاز." }
     }
 
     fun verify(context: Context, pin: String): Boolean {
