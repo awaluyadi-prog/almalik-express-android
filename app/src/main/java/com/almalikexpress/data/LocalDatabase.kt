@@ -397,6 +397,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         currency: String, reference: String, status: String, note: String
     ): Long {
         if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
+        if (reference.isNotBlank()) {
+            database.query("operations", arrayOf("id"), "source=? AND reference=?",
+                arrayOf(source, reference), null, null, null).use {
+                if (it.moveToFirst()) throw IllegalArgumentException("رقم الحوالة مسجل مسبقاً لهذا المصدر.")
+            }
+        }
         val values = ContentValues().apply {
             put("direction", direction); put("source", source); put("person", person)
             put("amount", amount); put("currency", currency); put("reference", reference)
