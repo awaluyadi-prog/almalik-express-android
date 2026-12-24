@@ -641,13 +641,14 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val db = database
         db.beginTransaction()
         try {
-            // A late record in a closed period may still be explicitly canceled as a duplicate;
-            // it must never be approved for delivery or otherwise change the closed snapshot.
-            if (isOperationDayClosed(db, id) && status != "مكرر ملغي") return false
             var oldStatus: String? = null
             db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (c.moveToFirst()) oldStatus = c.getString(0)
             }
+            // A late review record in a closed period may be canceled as a duplicate only.
+            // Existing closed-period operations and snapshots remain unchanged.
+            if (isOperationDayClosed(db, id) &&
+                !(status == "مكرر ملغي" && oldStatus == "يحتاج مراجعة")) return false
             val allowedStatuses = setOf("بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي")
             if (status !in allowedStatuses || oldStatus == null || oldStatus == "مكرر ملغي" || oldStatus == "تم التسليم") return false
             val allowedTransition = when (status) {
