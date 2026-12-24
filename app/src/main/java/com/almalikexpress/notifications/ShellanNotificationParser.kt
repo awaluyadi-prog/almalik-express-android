@@ -10,6 +10,7 @@ data class ParsedShellanTransfer(
     val amount: Double,
     val reference: String,
     val createdAt: Long,
+    val dateMissing: Boolean,
     val originalText: String
 )
 
@@ -36,12 +37,13 @@ object ShellanNotificationParser {
 
         val dateTime = Regex("(?is)التاريخ والوقت\\s*:\\s*\\[?([0-9]{1,2}:[0-9]{2})\\s+([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})")
             .find(text)
-        val timestamp = dateTime?.let {
+        val parsedTimestamp = dateTime?.let {
             runCatching {
                 SimpleDateFormat("H:mm d/M/yyyy", Locale.US).apply { isLenient = false }
                     .parse("${it.groupValues[1]} ${it.groupValues[2]}")?.time
             }.getOrNull()
-        } ?: System.currentTimeMillis()
+        }
+        val timestamp = parsedTimestamp ?: System.currentTimeMillis()
 
         return ParsedShellanTransfer(
             sender = sender,
@@ -50,6 +52,7 @@ object ShellanNotificationParser {
             amount = amount,
             reference = reference,
             createdAt = timestamp,
+            dateMissing = parsedTimestamp == null,
             originalText = raw
         )
     }
