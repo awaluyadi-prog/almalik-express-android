@@ -3,7 +3,6 @@ package com.almalikexpress.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
-import android.security.keystore.KeyStoreException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -13,7 +12,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 import java.security.KeyStore
 
 @RunWith(AndroidJUnit4::class)
