@@ -294,6 +294,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         }
     }
 
+    private fun isOperationTimestampClosed(db: SQLiteDatabase, timestamp: Long): Boolean {
+        val key = dayKey(timestamp)
+        val dayClosed = db.query("daily_closures", arrayOf("date_key"), "date_key=?", arrayOf(key), null, null, null).use { it.moveToFirst() }
+        return dayClosed || isMonthClosed(db, timestamp)
+    }
+
     private fun isOperationDayClosed(db: SQLiteDatabase, operationId: Long): Boolean {
         var timestamp: Long? = null
         db.query("operations", arrayOf("created_at"), "id=?", arrayOf(operationId.toString()), null, null, null).use {
@@ -422,6 +428,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (it.moveToFirst()) return false
                 }
             }
+            // Never mutate a closed snapshot: retain late notifications for review instead.
+            val closedPeriod = isOperationTimestampClosed(db, createdAt)
+            val needsReview = person.isBlank() || reference.isBlank() || closedPeriod
+            val reviewNote = if (closedPeriod) {
+                listOf(note, "إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.").filter { it.isNotBlank() }.joinToString(" • ")
+            } else note
             val values = ContentValues().apply {
                 put("direction", "وارد")
                 put("source", source)
@@ -430,8 +442,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 put("currency", currency)
                 put("reference", reference)
                 put("created_at", createdAt)
-                put("status", if (person.isBlank() || reference.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم")
-                put("note", note)
+                put("status", if (needsReview) "يحتاج مراجعة" else "بانتظار التسليم")
+                put("note", reviewNote)
             }
             db.insertOrThrow("operations", null, values)
             db.setTransactionSuccessful()
@@ -548,14 +560,24 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (c.moveToFirst()) oldStatus = c.getString(0)
             }
-            if (oldStatus != null && oldStatus != status) {
+            val allowedStatuses = setOf("بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي")
+            if (status !in allowedStatuses || oldStatus == "مكرر ملغي" || oldStatus == "تم التسليم") return
+            val allowedTransition = when (status) {
+                "تم التسليم" -> oldStatus == "بانتظار التسليم"
+                "مكرر ملغي" -> oldStatus == "بانتظار التسليم" || oldStatus == "يحتاج مراجعة"
+                "يحتاج مراجعة" -> oldStatus == "بانتظار التسليم"
+                "بانتظار التسليم" -> oldStatus == "يحتاج مراجعة"
+                else -> false
+            }
+            if (oldStatus != null && oldStatus != status && allowedTransition) {
+                val now = System.currentTimeMillis()
                 db.update("operations", ContentValues().apply {
                     put("status", status)
-                    if (status == "تم التسليم") put("delivered_at", System.currentTimeMillis()) else putNull("delivered_at")
+                    if (status == "تم التسليم") put("delivered_at", now) else putNull("delivered_at")
                 }, "id=?", arrayOf(id.toString()))
                 db.insertOrThrow("operation_audit", null, ContentValues().apply {
                     put("operation_id", id); put("old_status", oldStatus)
-                    put("new_status", status); put("changed_at", System.currentTimeMillis())
+                    put("new_status", status); put("changed_at", now)
                 })
             }
             db.setTransactionSuccessful()
