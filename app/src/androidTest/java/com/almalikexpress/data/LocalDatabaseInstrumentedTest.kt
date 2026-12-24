@@ -137,6 +137,45 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun repeatedIncomingReferenceIsSavedForOperatorDuplicateDecision() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل أول", 1000.0, "YER", "DUP-TEST-001", now,
+            "إشعار أول", "محفظة شلن"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل ثان", 1000.0, "YER", "DUP-TEST-001", now + 1,
+            "إشعار مكرر", "محفظة شلن"
+        ))
+        val duplicate = database.listOperations().first()
+        assertEquals("يحتاج مراجعة", duplicate.status)
+        assertTrue(duplicate.note.contains("رقم المرجع مكرر"))
+        assertFalse(database.updateStatus(duplicate.id, "بانتظار التسليم"))
+        assertTrue(database.updateStatus(duplicate.id, "مكرر ملغي"))
+        assertEquals("مكرر ملغي", database.listOperations().first().status)
+        database.close()
+    }
+
+    @Test
+    fun duplicateCanBeCorrectedWhenItsReferenceWasReadIncorrectly() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        database.addIncomingNotification("مرسل أول", 1000.0, "YER", "DUP-TEST-002", now, "أول", "محفظة شلن")
+        database.addIncomingNotification("مرسل ثان", 1100.0, "YER", "DUP-TEST-002", now + 1, "ثان", "محفظة شلن")
+        val duplicate = database.listOperations().first()
+        assertEquals("يحتاج مراجعة", duplicate.status)
+        assertTrue(database.updateOperation(
+            duplicate.id, duplicate.direction, duplicate.source, duplicate.person,
+            duplicate.amount, duplicate.currency, "DUP-TEST-003", duplicate.note, duplicate.createdAt
+        ))
+        val corrected = database.listOperations().first()
+        assertFalse(corrected.note.contains("رقم المرجع مكرر"))
+        assertTrue(database.updateStatus(corrected.id, "بانتظار التسليم"))
+        database.close()
+    }
+
+    @Test
     fun manualEntryWithoutReferenceStartsInReview() {
         val database = LocalDatabase(context)
         val id = database.addOperation(
