@@ -27,7 +27,32 @@ class BankNotificationListener : NotificationListenerService() {
         extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
             line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
         }
+
         val message = parts.distinct().joinToString("\n")
+        val packageName = sbn.packageName.orEmpty()
+        if (packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b") {
+            val parsed = WhatsAppTransferParser.parse(message) ?: return
+            val note = buildString {
+                append("مصدر الرسالة: واتساب")
+                if (parsed.sender.isNotBlank()) append("\\nالمرسل: ").append(parsed.sender)
+                if (parsed.reference.isBlank()) append("\\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
+                append("\\nيرجى مراجعة بيانات الرسالة قبل التسليم.")
+                append("\\nنص الرسالة الأصلي:\\n").append(parsed.originalText)
+            }
+            runCatching {
+                withLocalDatabase { db -> db.addIncomingNotification(
+                    person = parsed.sender.ifBlank { "غير محدد" },
+                    amount = parsed.amount,
+                    currency = parsed.currency,
+                    reference = parsed.reference,
+                    createdAt = parsed.createdAt,
+                    note = note,
+                    source = "واتساب",
+                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank()
+                ) }
+            }
+            return
+        }
 
         val shellan = ShellanNotificationParser.parse(message)
         if (shellan != null) {
