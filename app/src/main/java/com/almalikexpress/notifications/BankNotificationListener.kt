@@ -41,7 +41,7 @@ class BankNotificationListener : NotificationListenerService() {
                     reference = shellan.reference,
                     createdAt = shellan.createdAt,
                     note = note,
-                    source = "محفظة شلن - بنك القطيبي"
+                    source = "محفظة شلن"
                 )
             }
             return
