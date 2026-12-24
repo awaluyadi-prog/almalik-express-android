@@ -376,7 +376,7 @@ private fun MainDashboard(database: LocalDatabase) {
                         Card {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. يمكنك فتح العملية وتعديلها أو معالجة حالتها.")
+                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. أكمل الاسم والمرجع وصحح التاريخ الناقص، ثم اختر اعتماد البيانات. الحوالات التابعة لفترة مقفلة لا يمكن اعتمادها.")
                                 Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
