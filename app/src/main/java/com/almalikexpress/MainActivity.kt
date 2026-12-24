@@ -38,6 +38,8 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : FragmentActivity() {
+    private var localDatabase: LocalDatabase? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ReminderScheduler.schedule(this)
@@ -45,7 +47,14 @@ class MainActivity : FragmentActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4102)
         }
         val database = LocalDatabase(applicationContext)
+        localDatabase = database
         setContent { AlmalikExpressApp(database) }
+    }
+
+    override fun onDestroy() {
+        localDatabase?.close()
+        localDatabase = null
+        super.onDestroy()
     }
 }
 
