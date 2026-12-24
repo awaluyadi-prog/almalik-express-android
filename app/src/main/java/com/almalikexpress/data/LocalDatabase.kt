@@ -511,13 +511,13 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         return result
     }
 
-    fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String): Boolean {
+    fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String, createdAt: Long): Boolean {
         val db = database
         db.beginTransaction()
         try {
-            if (isOperationDayClosed(db, id)) return false
+            if (isOperationDayClosed(db, id) || isOperationTimestampClosed(db, createdAt)) return false
             val old = ContentValues()
-            db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"),
+            db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note", "created_at"),
                 "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (!c.moveToFirst()) return false
                 for (i in 0 until c.columnCount) old.put(c.getColumnName(i), c.getString(i))
@@ -531,12 +531,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
                 "amount" to amount.toString(), "currency" to currency,
-                "reference" to reference, "note" to note
+                "reference" to reference, "note" to note, "created_at" to createdAt.toString()
             )
             val labels = mapOf(
                 "direction" to "نوع العملية", "source" to "المصدر", "person" to "الاسم",
                 "amount" to "المبلغ", "currency" to "العملة", "reference" to "رقم الحوالة",
-                "note" to "الملاحظات"
+                "note" to "الملاحظات", "created_at" to "تاريخ العملية"
             )
             val now = System.currentTimeMillis()
             next.forEach { (field, value) ->
@@ -548,7 +548,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             }
             val changed = db.update("operations", ContentValues().apply {
                 put("direction", direction); put("source", source); put("person", person)
-                put("amount", amount); put("currency", currency); put("reference", reference); put("note", note)
+                put("amount", amount); put("currency", currency); put("reference", reference); put("note", note); put("created_at", createdAt)
             }, "id=?", arrayOf(id.toString()))
             if (changed != 1) return false
             db.setTransactionSuccessful()
