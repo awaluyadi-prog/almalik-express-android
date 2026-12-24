@@ -205,6 +205,8 @@ private fun MainDashboard(database: LocalDatabase) {
     var selectedSource by remember { mutableStateOf("كل المصادر") }
     var statusMenu by remember { mutableStateOf(false) }
     var sourceMenu by remember { mutableStateOf(false) }
+    val selectedOperationIds = remember { mutableStateOf(setOf<Long>()) }
+    var confirmBulkDelivery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun reload() { rows = database.listOperations(); refresh++ }
     val daily = remember(refresh) { database.listDailyClosures() }
@@ -269,7 +271,7 @@ private fun MainDashboard(database: LocalDatabase) {
                                 { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
                                 { database.updateStatus(op.id, "مكرر ملغي"); reload() },
                                 { editing = op; addDirection = op.direction; add = true },
-                                false, {}, { audit = op })
+                                (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op })
                         }
                         if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
                     }
@@ -297,6 +299,19 @@ private fun MainDashboard(database: LocalDatabase) {
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                     item { Text(if (page == "الوارد") "سجل الوارد" else if (page == "الصادر") "سجل الصادر" else "جميع العمليات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                     if (page == "سجل العمليات") {
+                        item {
+                            val eligibleSelected = selectedOperationIds.value.filter { id ->
+                                rows.any { it.id == id && it.status == "بانتظار التسليم" }
+                            }.toSet()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("المحدد للتسليم: ${eligibleSelected.size}", fontWeight = FontWeight.SemiBold)
+                                Button(
+                                    onClick = { confirmBulkDelivery = true },
+                                    enabled = eligibleSelected.isNotEmpty() && eligibleSelected.size == selectedOperationIds.value.size
+                                ) { Text("تأكيد تسليم المحدد") }
+                            }
+                            Text("حدد مربعات الحوالات التي بانتظار التسليم فقط.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         item {
                             OutlinedTextField(
                                 value = searchQuery,
@@ -373,6 +388,21 @@ private fun MainDashboard(database: LocalDatabase) {
                 }
             }
         }
+        if (confirmBulkDelivery) AlertDialog(
+            onDismissRequest = { confirmBulkDelivery = false },
+            title = { Text("تأكيد التسليم الجماعي") },
+            text = { Text("سيتم اعتماد تسليم ${selectedOperationIds.value.size} حوالة محددة وتسجيل وقت واحد للتسليم. لا يمكن التراجع عن هذا الإجراء من هذه النافذة.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBulkDelivery = false
+                    val count = database.markDeliveredBatch(selectedOperationIds.value)
+                    message = if (count > 0) "تم اعتماد تسليم $count حوالة وتسجيلها في سجل المراجعة." else "لم يتم التسليم؛ تحقق من الحالات أو الإقفالات."
+                    selectedOperationIds.value = emptySet()
+                    reload()
+                }) { Text("اعتماد التسليم") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelivery = false }) { Text("رجوع") } }
+        )
         if (confirmDay) AlertDialog(onDismissRequest = { confirmDay = false }, title = { Text("إقفال اليوم") }, text = { Text("هل تريد حفظ كشف اليوم وإقفاله؟") },
             confirmButton = { TextButton(onClick = { confirmDay = false; val r = database.closeToday(); todayClosed = r == "closed" || r == "already_closed"; message = when(r) { "closed" -> "تم إقفال اليوم."; "already_closed" -> "اليوم مقفل بالفعل."; "needs_review" -> "توجد عمليات تحتاج مراجعة."; else -> "تعذر الإقفال." }; reload() }) { Text("تأكيد") } },
             dismissButton = { TextButton(onClick = { confirmDay = false }) { Text("إلغاء") } })
