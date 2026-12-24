@@ -439,7 +439,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         require(validOperationFields(direction, source, person, amount, currency)) {
             "تحقق من نوع العملية والمصدر والاسم والمبلغ والعملة."
         }
-        require(status == "بانتظار التسليم") { "العملية اليدوية الجديدة تبدأ بحالة بانتظار التسليم." }
+        val expectedStatus = if (reference.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم"
+        require(status == expectedStatus) { "حالة العملية لا تطابق اكتمال بياناتها." }
         if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
         if (reference.isNotBlank()) {
             database.query("operations", arrayOf("id"), "source=? AND reference=?",
@@ -450,7 +451,9 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val values = ContentValues().apply {
             put("direction", direction); put("source", source); put("person", person)
             put("amount", amount); put("currency", currency); put("reference", reference)
-            put("created_at", System.currentTimeMillis()); put("status", status); put("note", note)
+            put("created_at", System.currentTimeMillis())
+            put("status", status)
+            put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
         }
         return database.insertOrThrow("operations", null, values)
     }
