@@ -636,6 +636,26 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 else -> false
             }
             if (!allowedTransition || oldStatus == status) return false
+            if (oldStatus == "يحتاج مراجعة" && status == "بانتظار التسليم") {
+                var reviewReady = false
+                db.query("operations", arrayOf("person", "reference", "note"), "id=?",
+                    arrayOf(id.toString()), null, null, null).use { c ->
+                    if (c.moveToFirst()) {
+                        val person = c.getString(0)
+                        val reference = c.getString(1)
+                        val note = c.getString(2)
+                        val unresolvedMarkers = listOf(
+                            "تاريخ الإشعار غير مكتمل",
+                            "تاريخ الإشعار غير صالح",
+                            "رقم المرجع غير موجود",
+                            "فترة مقفلة"
+                        )
+                        reviewReady = person.isNotBlank() && person != "غير محدد" &&
+                            reference.isNotBlank() && unresolvedMarkers.none { note.contains(it) }
+                    }
+                }
+                if (!reviewReady) return false
+            }
             val now = System.currentTimeMillis()
             val changed = db.update("operations", ContentValues().apply {
                 put("status", status)
