@@ -473,16 +473,22 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         return result
     }
 
-    fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String) {
+    fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String): Boolean {
         val db = database
         db.beginTransaction()
         try {
-            if (isOperationDayClosed(db, id)) return
+            if (isOperationDayClosed(db, id)) return false
             val old = ContentValues()
             db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"),
                 "id=?", arrayOf(id.toString()), null, null, null).use { c ->
-                if (!c.moveToFirst()) return
+                if (!c.moveToFirst()) return false
                 for (i in 0 until c.columnCount) old.put(c.getColumnName(i), c.getString(i))
+            }
+            if (reference.isNotBlank()) {
+                db.query("operations", arrayOf("id"), "source=? AND reference=? AND id<>?",
+                    arrayOf(source, reference, id.toString()), null, null, null).use {
+                    if (it.moveToFirst()) return false
+                }
             }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
@@ -502,11 +508,13 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     put("old_value", before); put("new_value", value); put("changed_at", now)
                 })
             }
-            db.update("operations", ContentValues().apply {
+            val changed = db.update("operations", ContentValues().apply {
                 put("direction", direction); put("source", source); put("person", person)
                 put("amount", amount); put("currency", currency); put("reference", reference); put("note", note)
             }, "id=?", arrayOf(id.toString()))
+            if (changed != 1) return false
             db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }
@@ -551,17 +559,17 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         }
     }
 
-    fun updateStatus(id: Long, status: String) {
+    fun updateStatus(id: Long, status: String): Boolean {
         val db = database
         db.beginTransaction()
         try {
-            if (isOperationDayClosed(db, id)) return
+            if (isOperationDayClosed(db, id)) return false
             var oldStatus: String? = null
             db.query("operations", arrayOf("status"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
                 if (c.moveToFirst()) oldStatus = c.getString(0)
             }
             val allowedStatuses = setOf("بانتظار التسليم", "تم التسليم", "يحتاج مراجعة", "مكرر ملغي")
-            if (status !in allowedStatuses || oldStatus == "مكرر ملغي" || oldStatus == "تم التسليم") return
+            if (status !in allowedStatuses || oldStatus == null || oldStatus == "مكرر ملغي" || oldStatus == "تم التسليم") return false
             val allowedTransition = when (status) {
                 "تم التسليم" -> oldStatus == "بانتظار التسليم"
                 "مكرر ملغي" -> oldStatus == "بانتظار التسليم" || oldStatus == "يحتاج مراجعة"
@@ -569,18 +577,19 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 "بانتظار التسليم" -> oldStatus == "يحتاج مراجعة"
                 else -> false
             }
-            if (oldStatus != null && oldStatus != status && allowedTransition) {
-                val now = System.currentTimeMillis()
-                db.update("operations", ContentValues().apply {
-                    put("status", status)
-                    if (status == "تم التسليم") put("delivered_at", now) else putNull("delivered_at")
-                }, "id=?", arrayOf(id.toString()))
-                db.insertOrThrow("operation_audit", null, ContentValues().apply {
-                    put("operation_id", id); put("old_status", oldStatus)
-                    put("new_status", status); put("changed_at", now)
-                })
-            }
+            if (!allowedTransition || oldStatus == status) return false
+            val now = System.currentTimeMillis()
+            val changed = db.update("operations", ContentValues().apply {
+                put("status", status)
+                if (status == "تم التسليم") put("delivered_at", now) else putNull("delivered_at")
+            }, "id=? AND status=?", arrayOf(id.toString(), oldStatus))
+            if (changed != 1) return false
+            db.insertOrThrow("operation_audit", null, ContentValues().apply {
+                put("operation_id", id); put("old_status", oldStatus)
+                put("new_status", status); put("changed_at", now)
+            })
             db.setTransactionSuccessful()
+            return true
         } finally {
             db.endTransaction()
         }
