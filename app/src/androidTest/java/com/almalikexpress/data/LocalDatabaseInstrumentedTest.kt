@@ -1,0 +1,131 @@
+package com.almalikexpress.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
+import android.security.keystore.KeyStoreException
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.KeyStore
+
+@RunWith(AndroidJUnit4::class)
+class LocalDatabaseInstrumentedTest {
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        clearTestDatabaseAndKey()
+    }
+
+    @After
+    fun tearDown() {
+        clearTestDatabaseAndKey()
+    }
+
+    @Test
+    fun encryptedDatabasePersistsDataAndBlocksClosedPeriodChanges() {
+        val database = LocalDatabase(context)
+        val id = database.addOperation(
+            direction = "وارد",
+            source = "محفظة شلن",
+            person = "مستلم اختباري",
+            amount = 12500.0,
+            currency = "YER",
+            reference = "INSTRUMENT-001",
+            status = "بانتظار التسليم",
+            note = "بيانات اختبار آلية"
+        )
+
+        assertEquals(1, database.listOperations().size)
+        assertEquals("closed", database.closeToday())
+        assertFalse(database.updateStatus(id, "تم التسليم"))
+        assertThrows(IllegalStateException::class.java) {
+            database.addOperation(
+                "صادر", "بنك الكريمي", "مستفيد", 100.0, "SAR",
+                "INSTRUMENT-002", "بانتظار التسليم", ""
+            )
+        }
+        database.close()
+
+        val encryptedFile = context.getDatabasePath("almalik_express_secure.db")
+        assertFalse(!encryptedFile.exists() || encryptedFile.length() == 0L)
+        assertThrows(Exception::class.java) {
+            AndroidSQLiteDatabase.openDatabase(
+                encryptedFile.absolutePath, null, AndroidSQLiteDatabase.OPEN_READONLY
+            )
+        }
+
+        val reopened = LocalDatabase(context)
+        assertEquals("INSTRUMENT-001", reopened.listOperations().single().reference)
+        reopened.close()
+    }
+
+    @Test
+    fun migratesLegacyPlainDatabaseAndPreservesOperationRows() {
+        val legacyFile = context.getDatabasePath("almalik_express.db")
+        legacyFile.parentFile?.mkdirs()
+        val legacy = AndroidSQLiteDatabase.openOrCreateDatabase(legacyFile, null)
+        try {
+            legacy.execSQL("""
+                CREATE TABLE operations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    direction TEXT NOT NULL, source TEXT NOT NULL, person TEXT NOT NULL,
+                    amount REAL NOT NULL, currency TEXT NOT NULL,
+                    reference TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+                    status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', delivered_at INTEGER
+                )
+            """.trimIndent())
+            legacy.execSQL("CREATE TABLE operation_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id INTEGER NOT NULL, old_status TEXT NOT NULL, new_status TEXT NOT NULL, changed_at INTEGER NOT NULL)")
+            legacy.execSQL("CREATE TABLE operation_edit_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id INTEGER NOT NULL, field_name TEXT NOT NULL, old_value TEXT NOT NULL, new_value TEXT NOT NULL, changed_at INTEGER NOT NULL)")
+            legacy.execSQL("CREATE TABLE daily_closures (date_key TEXT PRIMARY KEY, yer_in REAL NOT NULL, yer_out REAL NOT NULL, sar_in REAL NOT NULL, sar_out REAL NOT NULL, usd_in REAL NOT NULL, usd_out REAL NOT NULL, operation_count INTEGER NOT NULL, delivered_count INTEGER NOT NULL, pending_count INTEGER NOT NULL, review_count INTEGER NOT NULL, duplicate_count INTEGER NOT NULL, closed_at INTEGER NOT NULL)")
+            legacy.execSQL("CREATE TABLE monthly_closures (month_key TEXT PRIMARY KEY, yer_in REAL NOT NULL, yer_out REAL NOT NULL, sar_in REAL NOT NULL, sar_out REAL NOT NULL, usd_in REAL NOT NULL, usd_out REAL NOT NULL, operation_count INTEGER NOT NULL, delivered_count INTEGER NOT NULL, pending_count INTEGER NOT NULL, duplicate_count INTEGER NOT NULL, closed_at INTEGER NOT NULL)")
+            legacy.execSQL("CREATE INDEX operations_reference_idx ON operations(source, reference)")
+            legacy.execSQL("CREATE INDEX operations_created_idx ON operations(created_at)")
+            legacy.insertOrThrow("operations", null, ContentValues().apply {
+                put("direction", "وارد")
+                put("source", "محفظة شلن")
+                put("person", "سجل ترحيل اختباري")
+                put("amount", 7654.0)
+                put("currency", "YER")
+                put("reference", "MIGRATION-001")
+                put("created_at", System.currentTimeMillis())
+                put("status", "بانتظار التسليم")
+                put("note", "صف اصطناعي لاختبار الترحيل")
+            })
+            legacy.version = 6
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = LocalDatabase(context)
+        assertFalse(legacyFile.exists())
+        assertEquals(1, migrated.listOperations().size)
+        assertEquals("MIGRATION-001", migrated.listOperations().single().reference)
+        migrated.close()
+    }
+
+    private fun clearTestDatabaseAndKey() {
+        listOf(
+            "almalik_express.db",
+            "almalik_express_secure.db",
+            "almalik_express_migrating.db"
+        ).forEach(context::deleteDatabase)
+
+        context.getSharedPreferences("almalik_database_key", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias("almalik_database_wrapping_key_v1")) {
+            keyStore.deleteEntry("almalik_database_wrapping_key_v1")
+        }
+    }
+}
