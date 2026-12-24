@@ -494,6 +494,8 @@ private fun SummaryCard(operations: List<MoneyOperation>) {
 
 @Composable
 private fun PeriodReportCard(operations: List<MoneyOperation>) {
+    var selectedSource by remember { mutableStateOf("كل المصادر") }
+    val sources = listOf("كل المصادر") + operations.map { it.source }.distinct().sorted()
     val calendar = java.util.Calendar.getInstance()
     calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
     calendar.set(java.util.Calendar.MINUTE, 0)
@@ -502,10 +504,33 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
     val dayStart = calendar.timeInMillis
     calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
     val monthStart = calendar.timeInMillis
-    val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+    val valid = operations.filter {
+        it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" &&
+            (selectedSource == "كل المصادر" || it.source == selectedSource)
+    }
+    val excluded = operations.count {
+        it.status == "يحتاج مراجعة" && (selectedSource == "كل المصادر" || it.source == selectedSource)
+    }
+    val duplicates = operations.count {
+        it.status == "مكرر ملغي" && (selectedSource == "كل المصادر" || it.source == selectedSource)
+    }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("التقرير اليومي والشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("تصفية حسب المصدر", fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                sources.chunked(2).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        group.forEach { source ->
+                            FilterChip(
+                                selected = selectedSource == source,
+                                onClick = { selectedSource = source },
+                                label = { Text(source, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
             listOf("اليوم" to dayStart, "هذا الشهر" to monthStart).forEach { (period, start) ->
                 Text(period, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 listOf("YER", "SAR", "USD").forEach { code ->
@@ -515,7 +540,9 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
                     Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 12.sp)
                 }
             }
-            Text("تقرير مبدئي حسب تاريخ تسجيل العملية؛ لا يشمل المكرر الملغي أو العمليات التي تحتاج مراجعة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("تم التسليم: ${valid.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${valid.count { it.status == "بانتظار التسليم" }}")
+            Text("تحتاج مراجعة: $excluded  •  مكرر ملغي: $duplicates", fontSize = 11.sp)
+            Text("التقرير حسب تاريخ تسجيل العملية. لا تدخل عمليات المراجعة أو المكرر الملغي في الإجماليات.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
