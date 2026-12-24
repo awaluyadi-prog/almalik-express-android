@@ -39,7 +39,7 @@ object KuraimiNotificationParser {
             currencyText.contains("دولار") -> "USD"
             else -> return null
         }
-        val reference = field(Regex("(?is)الرقم المرجعي للحوالة\\s*\\([^)]*\\)\\s*:\\s*([0-9]+)"))
+        val reference = field(Regex("(?is)الرقم المرجعي للحوالة\\s*\\([^)]*\\)\\s*:\\s*\\[?([0-9]+)"))
             .ifBlank { field(Regex("(?is)الرقم المرجعي للحوالة\\s*:\\s*\\[?([0-9]+)")) }
         if (reference.isBlank()) return null
 
