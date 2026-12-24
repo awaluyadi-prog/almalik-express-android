@@ -13,13 +13,19 @@ import java.util.Calendar
 class ClosureReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val db = LocalDatabase(applicationContext)
-        if (!db.isTodayClosed()) notify("daily_closure", 7101, "تذكير الإقفال اليومي", "راجع عمليات اليوم ثم نفّذ الإقفال اليومي.")
-        val calendar = Calendar.getInstance()
-        val lastDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-        if (calendar.get(Calendar.DAY_OF_MONTH) == lastDay && !db.isCurrentMonthClosed()) {
-            notify("monthly_closure", 7102, "تذكير الإقفال الشهري", "اليوم آخر الشهر؛ راجع العمليات غير المكتملة ثم أقفل الشهر.")
+        return try {
+            if (!db.isTodayClosed()) notify("daily_closure", 7101, "تذكير الإقفال اليومي", "راجع عمليات اليوم ثم نفّذ الإقفال اليومي.")
+            val calendar = Calendar.getInstance()
+            val lastDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+            if (calendar.get(Calendar.DAY_OF_MONTH) == lastDay && !db.isCurrentMonthClosed()) {
+                notify("monthly_closure", 7102, "تذكير الإقفال الشهري", "اليوم آخر الشهر؛ راجع العمليات غير المكتملة ثم أقفل الشهر.")
+            }
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        } finally {
+            db.close()
         }
-        return Result.success()
     }
 
     private fun notify(channelId: String, id: Int, title: String, message: String) {
