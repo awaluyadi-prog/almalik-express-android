@@ -61,11 +61,11 @@ object KuraimiNotificationParser {
                 val a = arabic.indexOf(ch)
                 val p = persian.indexOf(ch)
                 append(when {
-                    a >= 0 -> ('0'.code + a).toChar()
-                    p >= 0 -> ('0'.code + p).toChar()
-                    ch in '\\u064B'..'\\u065F' || ch == '\\u0670' -> ""
-                    ch == 'أ' || ch == 'إ' || ch == 'آ' -> 'ا'
-                    else -> ch
+                    a >= 0 -> ('0'.code + a).toChar().toString()
+                    p >= 0 -> ('0'.code + p).toChar().toString()
+                    ch.code in 0x064B..0x065F || ch.code == 0x0670 -> ""
+                    ch == 'أ' || ch == 'إ' || ch == 'آ' -> "ا"
+                    else -> ch.toString()
                 })
             }
         }
