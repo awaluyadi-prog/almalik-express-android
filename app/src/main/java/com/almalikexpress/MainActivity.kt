@@ -380,7 +380,7 @@ private fun MainDashboard(database: LocalDatabase) {
                         Card {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. أكمل الاسم والمرجع وصحح التاريخ الناقص، ثم اختر اعتماد البيانات. الحوالات التابعة لفترة مقفلة لا يمكن اعتمادها.")
+                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. أكمل الاسم والمرجع وصحح التاريخ الناقص ثم اعتمد البيانات. إذا كان المرجع مكرراً، تحقق من العملية واختر مكرر ملغي عند التأكد. الحوالات التابعة لفترة مقفلة تبقى للمراجعة.")
                                 Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
