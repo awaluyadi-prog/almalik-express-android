@@ -15,12 +15,12 @@ data class ParsedKuraimiTransfer(
     val originalText: String
 )
 
-/** Parser for the supplied Al Kuraimi / Um Floos / Kuraimi Jawal incoming alert. */
+/** Parser for Al Kuraimi / Um Floos / Kuraimi Jawal incoming alerts. */
 object KuraimiNotificationParser {
     fun parse(raw: String): ParsedKuraimiTransfer? {
-        val text = normalizeDigits(raw).replace('٬', ',').replace('٫', '.')
-        if (!(text.contains("بنك الكريمي") || text.contains("كريمي جوال") || text.contains("أم فلوس"))) return null
-        if (!(text.contains("تم تنفيذ عملية تحويل مالي") || text.contains("المبلغ المحوَّل") || text.contains("المبلغ المحول"))) return null
+        val text = normalizeText(raw).replace('٬', ',').replace('٫', '.')
+        if (!(text.contains("بنك الكريمي") || text.contains("كريمي جوال") || text.contains("ام فلوس"))) return null
+        if (!(text.contains("تم تنفيذ عملية تحويل مالي") || text.contains("المبلغ المحول"))) return null
 
         fun field(regex: Regex): String =
             regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ', '،').orEmpty()
@@ -29,7 +29,7 @@ object KuraimiNotificationParser {
         val recipient = field(Regex("(?is)اسم المستلم\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
             .ifBlank { field(Regex("(?is)المحترم/ة\\s*:\\s*\\[?([^\\]\\r\\n•]+)")) }
         val account = field(Regex("(?is)رقم الحساب\\s*/\\s*المحفظة\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
-        val amountText = Regex("(?is)المبلغ المحوَّل?\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)").find(text)
+        val amountText = Regex("(?is)المبلغ\\s*المحول\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)").find(text)
             ?: return null
         val amount = amountText.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
         val currencyText = field(Regex("(?is)العملة\\s*:\\s*([^\\]\\r\\n•]+)"))
@@ -53,7 +53,7 @@ object KuraimiNotificationParser {
         return ParsedKuraimiTransfer(sender, recipient, account, amount, currency, reference, timestamp, purpose, raw)
     }
 
-    private fun normalizeDigits(value: String): String {
+    private fun normalizeText(value: String): String {
         val arabic = "٠١٢٣٤٥٦٧٨٩"
         val persian = "۰۱۲۳۴۵۶۷۸۹"
         return buildString(value.length) {
@@ -63,6 +63,8 @@ object KuraimiNotificationParser {
                 append(when {
                     a >= 0 -> ('0'.code + a).toChar()
                     p >= 0 -> ('0'.code + p).toChar()
+                    ch in '\\u064B'..'\\u065F' || ch == '\\u0670' -> ""
+                    ch == 'أ' || ch == 'إ' || ch == 'آ' -> 'ا'
                     else -> ch
                 })
             }
