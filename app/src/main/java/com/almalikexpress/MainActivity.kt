@@ -439,13 +439,13 @@ private fun MainDashboard(database: LocalDatabase) {
         if (audit != null) AuditDialog(database.auditFor(audit!!.id), database.editAuditFor(audit!!.id)) { audit = null }
         if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
             onDismiss = { add = false; editing = null },
-            onSave = { d, src, person, amount, currency, ref, note ->
+            onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
                     runCatching { database.addOperation(d, src, person, amount, currency, ref, "بانتظار التسليم", note) }
                         .onSuccess { message = "تم حفظ العملية." }
                         .onFailure { message = it.message ?: "تعذر حفظ العملية." }
                 } else {
-                    val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note)
+                    val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
                     message = when {
                         changed -> "تم حفظ تعديلات العملية."
                         ref.isNotBlank() && rows.any { it.id != editing!!.id && it.source == src && it.reference == ref } -> "رقم الحوالة موجود مسبقاً لهذا المصدر."
@@ -674,7 +674,7 @@ private fun AddOperationDialog(
     initial: MoneyOperation?,
     defaultDirection: String = "وارد",
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Double, String, String, String) -> Unit
+    onSave: (String, String, String, Double, String, String, String, Long) -> Unit
 ) {
     var direction by remember(initial?.id, defaultDirection) { mutableStateOf(initial?.direction ?: defaultDirection) }
     var source by remember(initial?.id) { mutableStateOf(initial?.source ?: "محفظة شلن") }
@@ -683,6 +683,9 @@ private fun AddOperationDialog(
     var currency by remember(initial?.id) { mutableStateOf(initial?.currency ?: "YER") }
     var reference by remember(initial?.id) { mutableStateOf(initial?.reference ?: "") }
     var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
+    var operationDate by remember(initial?.id) {
+        mutableStateOf(initial?.createdAt?.let { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it)) } ?: "")
+    }
     var error by remember { mutableStateOf("") }
     val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")
     val currencies = listOf("YER", "SAR", "USD")
@@ -705,6 +708,7 @@ private fun AddOperationDialog(
                     currencies.forEach { c -> FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) }) }
                 }
                 OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع") }, singleLine = true)
+                if (initial != null) OutlinedTextField(value = operationDate, onValueChange = { operationDate = it }, label = { Text("تاريخ العملية (yyyy/MM/dd HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             }
@@ -712,10 +716,15 @@ private fun AddOperationDialog(
         confirmButton = {
             TextButton(onClick = {
                 val parsed = amount.trim().replace(",", "").toDoubleOrNull()
+                val parsedDate = if (initial == null) System.currentTimeMillis() else runCatching {
+                    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).apply { isLenient = false }
+                        .parse(operationDate.trim())?.time
+                }.getOrNull()
                 when {
                     person.isBlank() -> error = "أدخل اسم المرسل أو المستفيد."
                     parsed == null || parsed <= 0.0 -> error = "أدخل مبلغاً صحيحاً أكبر من صفر."
-                    else -> onSave(direction, source, person.trim(), parsed, currency, reference.trim(), note.trim())
+                    parsedDate == null -> error = "أدخل تاريخاً صحيحاً بالصيغة yyyy/MM/dd HH:mm."
+                    else -> onSave(direction, source, person.trim(), parsed, currency, reference.trim(), note.trim(), parsedDate)
                 }
             }) { Text("حفظ") }
         },
