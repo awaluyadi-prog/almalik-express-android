@@ -84,6 +84,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     }
                     if (!integrityOk) return false
 
+                    val cipherIntegrityOk = candidate.rawQuery("PRAGMA cipher_integrity_check", null).use {
+                        it.moveToFirst() && it.getString(0).equals("ok", ignoreCase = true)
+                    }
+                    if (!cipherIntegrityOk) return false
+
                     expectedCounts == null || tableRowCounts(candidate) == expectedCounts
                 } finally {
                     candidate.close()
