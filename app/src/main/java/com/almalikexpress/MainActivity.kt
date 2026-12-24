@@ -264,10 +264,6 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var rows by remember { mutableStateOf(database.listOperations()) }
     var page by remember { mutableStateOf("الرئيسية") }
-    BackHandler(enabled = true) {
-        if (page != "الرئيسية") page = "الرئيسية"
-        // On the home screen, keep the app open instead of exiting on a single Back press.
-    }
     var add by remember { mutableStateOf(false) }
     var addDirection by remember { mutableStateOf("وارد") }
     var editing by remember { mutableStateOf<MoneyOperation?>(null) }
@@ -286,7 +282,24 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     val selectedOperationIds = remember { mutableStateOf(setOf<Long>()) }
     var confirmBulkDelivery by remember { mutableStateOf(false) }
     var changePinDialog by remember { mutableStateOf(false) }
+    var confirmExit by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
+    BackHandler(enabled = true) {
+        when {
+            confirmExit -> confirmExit = false
+            add -> { add = false; editing = null }
+            audit != null -> audit = null
+            changePinDialog -> changePinDialog = false
+            confirmBulkDelivery -> confirmBulkDelivery = false
+            confirmDay -> confirmDay = false
+            confirmMonth -> confirmMonth = false
+            statusMenu -> statusMenu = false
+            sourceMenu -> sourceMenu = false
+            page != "الرئيسية" -> page = "الرئيسية"
+            else -> confirmExit = true
+        }
+    }
     fun reload() { rows = database.listOperations(); refresh++ }
     LaunchedEffect(externalRefresh, page) { reload() }
     fun changeStatus(id: Long, status: String) {
@@ -500,6 +513,20 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                 }
             }
         }
+        if (confirmExit) AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("الخروج من الملك إكس برس") },
+            text = { Text("هل تريد إغلاق التطبيق الآن؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmExit = false
+                    (context as? android.app.Activity)?.finish()
+                }) { Text("خروج") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmExit = false }) { Text("إلغاء") }
+            }
+        )
         if (confirmBulkDelivery) AlertDialog(
             onDismissRequest = { confirmBulkDelivery = false },
             title = { Text("تأكيد التسليم الجماعي") },
