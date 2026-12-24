@@ -211,7 +211,7 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = oldPin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) oldPin = it },
+                    onValueChange = { if (it.length <= 6 && it.all { digit -> digit.isDigit() }) oldPin = it },
                     label = { Text("رمز PIN الحالي") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -219,7 +219,7 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
                 )
                 OutlinedTextField(
                     value = newPin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
+                    onValueChange = { if (it.length <= 6 && it.all { digit -> digit.isDigit() }) newPin = it },
                     label = { Text("رمز PIN الجديد") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -227,7 +227,7 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
                 )
                 OutlinedTextField(
                     value = confirmation,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) confirmation = it },
+                    onValueChange = { if (it.length <= 6 && it.all { digit -> digit.isDigit() }) confirmation = it },
                     label = { Text("تأكيد الرمز الجديد") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
