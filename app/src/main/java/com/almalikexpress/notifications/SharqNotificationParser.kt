@@ -25,7 +25,7 @@ object SharqNotificationParser {
             regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ', '،').orEmpty()
 
         val recipient = field(Regex("(?is)مرحباً\\s*\\[?([^\\]،\\r\\n]+)"))
-        val amountMatch = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*(ريال\\s*(?:سعودي|يمني)|دولار(?:\\s*أمريكي)?)").find(text) ?: return null
+        val amountMatch = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*\\]?\\s*(ريال\\s*(?:سعودي|يمني)|دولار(?:\\s*أمريكي)?)").find(text) ?: return null
         val amount = amountMatch.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
         val label = amountMatch.groupValues[2]
         val currency = when {
