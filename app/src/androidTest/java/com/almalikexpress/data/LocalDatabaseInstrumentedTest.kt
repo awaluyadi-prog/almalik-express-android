@@ -1,5 +1,6 @@
 package com.almalikexpress.data
 
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase as AndroidSQLiteDatabase
@@ -91,6 +92,16 @@ class LocalDatabaseInstrumentedTest {
         }
         assertEquals(0, database.listOperations().size)
         database.close()
+    }
+
+    @Test
+    fun notificationListenerIsSystemBindableAndPermissionProtected() {
+        val service = context.packageManager.getServiceInfo(
+            ComponentName(context, com.almalikexpress.notifications.BankNotificationListener::class.java),
+            0
+        )
+        assertTrue(service.exported)
+        assertEquals(android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE, service.permission)
     }
 
     @Test
