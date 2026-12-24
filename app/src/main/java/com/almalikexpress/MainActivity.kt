@@ -494,7 +494,7 @@ private fun AddOperationDialog(
     var reference by remember(initial?.id) { mutableStateOf(initial?.reference ?: "") }
     var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
     var error by remember { mutableStateOf("") }
-    val sources = listOf("محفظة شلن", "بنك القطيبي", "بنك الكريمي")
+    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")
     val currencies = listOf("YER", "SAR", "USD")
     AlertDialog(
         onDismissRequest = onDismiss,
