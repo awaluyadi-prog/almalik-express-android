@@ -198,6 +198,62 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
 
 
 @Composable
+private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    var oldPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تغيير رمز الحماية") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = oldPin,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) oldPin = it },
+                    label = { Text("رمز PIN الحالي") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
+                    label = { Text("رمز PIN الجديد") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = confirmation,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) confirmation = it },
+                    label = { Text("تأكيد الرمز الجديد") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true
+                )
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    !PinStore.verify(context, oldPin) -> error = "رمز الحماية الحالي غير صحيح."
+                    newPin.length != 6 -> error = "يجب أن يتكون الرمز الجديد من 6 أرقام."
+                    newPin == oldPin -> error = "اختر رمزاً جديداً مختلفاً عن الرمز الحالي."
+                    confirmation != newPin -> error = "تأكيد الرمز الجديد غير مطابق."
+                    else -> runCatching { PinStore.save(context, newPin) }
+                        .onSuccess { onSaved() }
+                        .onFailure { error = it.message ?: "تعذر حفظ رمز الحماية." }
+                }
+            }) { Text("حفظ الرمز الجديد") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
+}
+
+@Composable
 private fun MainDashboard(database: LocalDatabase) {
     var rows by remember { mutableStateOf(database.listOperations()) }
     var page by remember { mutableStateOf("الرئيسية") }
@@ -218,6 +274,7 @@ private fun MainDashboard(database: LocalDatabase) {
     var sourceMenu by remember { mutableStateOf(false) }
     val selectedOperationIds = remember { mutableStateOf(setOf<Long>()) }
     var confirmBulkDelivery by remember { mutableStateOf(false) }
+    var changePinDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun reload() { rows = database.listOperations(); refresh++ }
     fun changeStatus(id: Long, status: String) {
@@ -421,6 +478,11 @@ private fun MainDashboard(database: LocalDatabase) {
                         Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
                         Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
+                        Divider()
+                        Text("حماية التطبيق", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("قفل تلقائي بعد دقيقة من انتقال التطبيق إلى الخلفية. البصمة متاحة إذا كان الهاتف يدعمها.")
+                        Button(onClick = { changePinDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("تغيير رمز الحماية") }
+                        Text("لا توجد خدمة سحابية لاستعادة رمز PIN؛ احتفظ به في مكان آمن.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                         Text("قراءة إشعارات محفظة شلن وبنك الشرق اليمني وبنك الكريمي تحتاج اختباراً عملياً على الهاتف.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     } }
                 }
@@ -448,6 +510,10 @@ private fun MainDashboard(database: LocalDatabase) {
             confirmButton = { TextButton(onClick = { confirmMonth = false; val r = database.closeCurrentMonth(); monthClosed = r == "closed" || r == "already_closed"; message = when(r) { "closed" -> "تم إقفال الشهر."; "already_closed" -> "الشهر مقفل بالفعل."; "needs_review" -> "توجد عمليات تحتاج مراجعة."; "month_not_ended" -> "الإقفال متاح في آخر يوم من الشهر."; else -> "تعذر الإقفال." }; reload() }) { Text("تأكيد") } },
             dismissButton = { TextButton(onClick = { confirmMonth = false }) { Text("إلغاء") } })
         if (audit != null) AuditDialog(database.auditFor(audit!!.id), database.editAuditFor(audit!!.id)) { audit = null }
+        if (changePinDialog) ChangePinDialog(
+            onDismiss = { changePinDialog = false },
+            onSaved = { changePinDialog = false; message = "تم تغيير رمز الحماية." }
+        )
         if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
             onDismiss = { add = false; editing = null },
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
