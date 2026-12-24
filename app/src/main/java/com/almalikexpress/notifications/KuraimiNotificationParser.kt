@@ -11,6 +11,7 @@ data class ParsedKuraimiTransfer(
     val currency: String,
     val reference: String,
     val createdAt: Long,
+    val dateMissing: Boolean,
     val purpose: String,
     val originalText: String
 )
@@ -41,16 +42,16 @@ object KuraimiNotificationParser {
         }
         val reference = field(Regex("(?is)الرقم المرجعي للحوالة\\s*\\([^)]*\\)\\s*:\\s*\\[?([0-9]+)"))
             .ifBlank { field(Regex("(?is)الرقم المرجعي للحوالة\\s*:\\s*\\[?([0-9]+)")) }
-        if (reference.isBlank()) return null
-
         val dateTime = Regex("(?is)تاريخ ووقت التحويل\\s*:\\s*\\[?([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})\\]?\\s*-\\s*\\[?([0-9]{1,2}:[0-9]{2})").find(text)
-            ?: return null
-        val timestamp = runCatching {
-            SimpleDateFormat("d/M/yyyy H:mm", Locale.US).apply { isLenient = false }
-                .parse("${dateTime.groupValues[1]} ${dateTime.groupValues[2]}")?.time
-        }.getOrNull() ?: return null
+        val parsedTimestamp = dateTime?.let {
+            runCatching {
+                SimpleDateFormat("d/M/yyyy H:mm", Locale.US).apply { isLenient = false }
+                    .parse("${it.groupValues[1]} ${it.groupValues[2]}")?.time
+            }.getOrNull()
+        }
+        val timestamp = parsedTimestamp ?: System.currentTimeMillis()
         val purpose = field(Regex("(?is)الغرض من التحويل\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
-        return ParsedKuraimiTransfer(sender, recipient, account, amount, currency, reference, timestamp, purpose, raw)
+        return ParsedKuraimiTransfer(sender, recipient, account, amount, currency, reference, timestamp, parsedTimestamp == null, purpose, raw)
     }
 
     private fun normalizeText(value: String): String {
