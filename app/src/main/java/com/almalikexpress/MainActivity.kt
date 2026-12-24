@@ -69,6 +69,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
     var pinConfigured by remember { mutableStateOf(PinStore.isConfigured(context)) }
     var unlocked by remember { mutableStateOf(!pinConfigured) }
     var backgroundAt by remember { mutableLongStateOf(0L) }
+    var dashboardRefresh by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner, pinConfigured) {
         val observer = LifecycleEventObserver { _, event ->
@@ -81,6 +82,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                     }
                     backgroundAt = 0L
                 }
+                Lifecycle.Event.ON_RESUME -> dashboardRefresh++
                 else -> Unit
             }
         }
@@ -110,7 +112,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS,
             onBiometricSuccess = { unlocked = true }
         )
-        else -> MainDashboard(database)
+        else -> MainDashboard(database, dashboardRefresh)
     }
     }
 }
@@ -258,7 +260,7 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 }
 
 @Composable
-private fun MainDashboard(database: LocalDatabase) {
+private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var rows by remember { mutableStateOf(database.listOperations()) }
     var page by remember { mutableStateOf("الرئيسية") }
     var add by remember { mutableStateOf(false) }
@@ -281,6 +283,7 @@ private fun MainDashboard(database: LocalDatabase) {
     var changePinDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun reload() { rows = database.listOperations(); refresh++ }
+    LaunchedEffect(externalRefresh, page) { reload() }
     fun changeStatus(id: Long, status: String) {
         val changed = database.updateStatus(id, status)
         message = if (changed) "تم تحديث حالة العملية." else "لم يتم التحديث؛ قد تكون الفترة مقفلة أو أن تغيير الحالة غير مسموح."
