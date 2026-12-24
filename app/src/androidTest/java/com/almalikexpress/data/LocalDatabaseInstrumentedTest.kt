@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +56,7 @@ class LocalDatabaseInstrumentedTest {
         database.close()
 
         val encryptedFile = context.getDatabasePath("almalik_express_secure.db")
-        assertFalse(!encryptedFile.exists() || encryptedFile.length() == 0L)
+        assertTrue(encryptedFile.exists() && encryptedFile.length() > 0L)
         assertThrows(Exception::class.java) {
             AndroidSQLiteDatabase.openDatabase(
                 encryptedFile.absolutePath, null, AndroidSQLiteDatabase.OPEN_READONLY
@@ -116,7 +117,7 @@ class LocalDatabaseInstrumentedTest {
             "almalik_express.db",
             "almalik_express_secure.db",
             "almalik_express_migrating.db"
-        ).forEach(context::deleteDatabase)
+        ).forEach { context.deleteDatabase(it) }
 
         context.getSharedPreferences("almalik_database_key", Context.MODE_PRIVATE)
             .edit().clear().commit()
