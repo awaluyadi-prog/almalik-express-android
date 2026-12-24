@@ -14,6 +14,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.KeyStore
+import com.almalikexpress.security.PinStore
 
 @RunWith(AndroidJUnit4::class)
 class LocalDatabaseInstrumentedTest {
@@ -90,6 +91,15 @@ class LocalDatabaseInstrumentedTest {
         }
         assertEquals(0, database.listOperations().size)
         database.close()
+    }
+
+    @Test
+    fun pinCanBeChangedAndOldPinStopsWorking() {
+        PinStore.save(context, "123456")
+        assertTrue(PinStore.verify(context, "123456"))
+        PinStore.save(context, "654321")
+        assertFalse(PinStore.verify(context, "123456"))
+        assertTrue(PinStore.verify(context, "654321"))
     }
 
     @Test
