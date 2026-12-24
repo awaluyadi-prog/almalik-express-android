@@ -9,6 +9,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -263,6 +264,10 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var rows by remember { mutableStateOf(database.listOperations()) }
     var page by remember { mutableStateOf("الرئيسية") }
+    BackHandler(enabled = true) {
+        if (page != "الرئيسية") page = "الرئيسية"
+        // On the home screen, keep the app open instead of exiting on a single Back press.
+    }
     var add by remember { mutableStateOf(false) }
     var addDirection by remember { mutableStateOf("وارد") }
     var editing by remember { mutableStateOf<MoneyOperation?>(null) }
