@@ -209,6 +209,11 @@ private fun MainDashboard(database: LocalDatabase) {
     var confirmBulkDelivery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     fun reload() { rows = database.listOperations(); refresh++ }
+    fun changeStatus(id: Long, status: String) {
+        val changed = database.updateStatus(id, status)
+        message = if (changed) "تم تحديث حالة العملية." else "لم يتم التحديث؛ قد تكون الفترة مقفلة أو أن تغيير الحالة غير مسموح."
+        reload()
+    }
     val daily = remember(refresh) { database.listDailyClosures() }
     val monthly = remember(refresh) { database.listMonthlyClosures() }
     val visible = rows.filter { op ->
@@ -267,9 +272,9 @@ private fun MainDashboard(database: LocalDatabase) {
                         Text("آخر العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         rows.take(3).forEach { op ->
                             OperationCard(op,
-                                { database.updateStatus(op.id, "تم التسليم"); reload() },
-                                { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
-                                { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                                { changeStatus(op.id, "تم التسليم") },
+                                { changeStatus(op.id, "يحتاج مراجعة") },
+                                { changeStatus(op.id, "مكرر ملغي") },
                                 { editing = op; addDirection = op.direction; add = true },
                                 (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op })
                         }
@@ -289,9 +294,9 @@ private fun MainDashboard(database: LocalDatabase) {
                     if (visible.isEmpty()) item { Text("لا توجد حوالات تحتاج إلى مراجعة حالياً.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
-                            { database.updateStatus(op.id, "تم التسليم"); reload() },
-                            { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
-                            { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                            { changeStatus(op.id, "تم التسليم") },
+                            { changeStatus(op.id, "يحتاج مراجعة") },
+                            { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
                             false, {}, { audit = op })
                     }
@@ -349,9 +354,9 @@ private fun MainDashboard(database: LocalDatabase) {
                     if (visible.isEmpty()) item { Text("لا توجد عمليات مطابقة للبحث أو التصفية.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
-                            { database.updateStatus(op.id, "تم التسليم"); reload() },
-                            { database.updateStatus(op.id, "يحتاج مراجعة"); reload() },
-                            { database.updateStatus(op.id, "مكرر ملغي"); reload() },
+                            { changeStatus(op.id, "تم التسليم") },
+                            { changeStatus(op.id, "يحتاج مراجعة") },
+                            { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
                             false, {}, { audit = op }, showSelection = true)
                     }
@@ -413,8 +418,18 @@ private fun MainDashboard(database: LocalDatabase) {
         if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
             onDismiss = { add = false; editing = null },
             onSave = { d, src, person, amount, currency, ref, note ->
-                if (editing == null) database.addOperation(d, src, person, amount, currency, ref, "بانتظار التسليم", note)
-                else database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note)
+                if (editing == null) {
+                    runCatching { database.addOperation(d, src, person, amount, currency, ref, "بانتظار التسليم", note) }
+                        .onSuccess { message = "تم حفظ العملية." }
+                        .onFailure { message = it.message ?: "تعذر حفظ العملية." }
+                } else {
+                    val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note)
+                    message = when {
+                        changed -> "تم حفظ تعديلات العملية."
+                        ref.isNotBlank() && rows.any { it.id != editing!!.id && it.source == src && it.reference == ref } -> "رقم الحوالة موجود مسبقاً لهذا المصدر."
+                        else -> "لم يتم التعديل؛ قد تكون الفترة مقفلة أو العملية غير موجودة."
+                    }
+                }
                 add = false; editing = null; reload()
             })
     }
