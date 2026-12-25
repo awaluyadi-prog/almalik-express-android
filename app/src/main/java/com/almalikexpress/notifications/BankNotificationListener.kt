@@ -1,6 +1,7 @@
 package com.almalikexpress.notifications
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.almalikexpress.data.LocalDatabase
@@ -11,6 +12,18 @@ class BankNotificationListener : NotificationListenerService() {
         val db = LocalDatabase(applicationContext)
         return try { block(db) } finally { db.close() }
     }
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        // Ask Android to reconnect this listener if the system temporarily disconnects it.
+        NotificationListenerService.requestRebind(
+            ComponentName(this, BankNotificationListener::class.java)
+        )
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         val notification = sbn?.notification ?: return
