@@ -1,7 +1,7 @@
 name: Android debug build and device tests
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/notification-ingestion" ]
   workflow_dispatch:
 
 concurrency:
