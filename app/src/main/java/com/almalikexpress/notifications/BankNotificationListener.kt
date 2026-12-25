@@ -32,8 +32,7 @@ class BankNotificationListener : NotificationListenerService() {
             }
             listOf(Notification.EXTRA_MESSAGES, Notification.EXTRA_HISTORIC_MESSAGES).forEach { key ->
                 extras.getParcelableArray(key)?.forEach { item ->
-                    val messageBundle = item as? android.os.Bundle ?: return@forEach
-                    messageBundle.getCharSequence("text")?.toString()
+                    (item as? android.os.Bundle)?.getCharSequence("text")?.toString()
                         ?.takeIf { it.isNotBlank() }?.let(parts::add)
                 }
             }
