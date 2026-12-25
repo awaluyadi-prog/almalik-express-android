@@ -194,6 +194,40 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun crossSourceReferenceWithDifferentAmountOrCurrencyIsKeptForReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+
+        assertTrue(database.addIncomingNotification(
+            "مرسل العملية", 2500.0, "YER", "CROSS-CONFLICT-AMOUNT", now,
+            "إشعار البنك", "بنك الشرق اليمني"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل العملية", 2600.0, "YER", "CROSS-CONFLICT-AMOUNT", now,
+            "إشعار واتساب بمبلغ مختلف", "واتساب"
+        ))
+
+        assertTrue(database.addIncomingNotification(
+            "مرسل العملية", 50.0, "SAR", "CROSS-CONFLICT-CURRENCY", now,
+            "إشعار البنك", "بنك الشرق اليمني"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل العملية", 50.0, "USD", "CROSS-CONFLICT-CURRENCY", now,
+            "إشعار واتساب بعملة مختلفة", "واتساب"
+        ))
+
+        val operations = database.listOperations()
+        assertEquals(4, operations.size)
+        val conflicts = operations.filter { it.source == "واتساب" }
+        assertEquals(2, conflicts.size)
+        assertTrue(conflicts.all { it.status == "يحتاج مراجعة" })
+        assertTrue(conflicts.all {
+            it.note.contains("رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان")
+        })
+        database.close()
+    }
+
+    @Test
     fun duplicateCanBeCorrectedWhenItsReferenceWasReadIncorrectly() {
         val database = LocalDatabase(context)
         val now = System.currentTimeMillis()
