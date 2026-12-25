@@ -504,6 +504,25 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     arrayOf(source, reference), null, null, null).use {
                     duplicateReference = it.moveToFirst()
                 }
+
+                // The same bank transaction may arrive through both its bank app and
+                // WhatsApp. Keep one operation row and annotate the additional source.
+                db.query("operations", arrayOf("id", "note"), "reference=? AND source<>?",
+                    arrayOf(reference, source), null, null, null).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val existingId = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
+                        val existingNote = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                        val sourceNote = "ورد الإشعار نفسه أيضاً عبر: $source."
+                        if (!existingNote.contains(sourceNote)) {
+                            val updated = ContentValues().apply {
+                                put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                            }
+                            db.update("operations", updated, "id=?", arrayOf(existingId.toString()))
+                        }
+                        db.setTransactionSuccessful()
+                        return false
+                    }
+                }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
