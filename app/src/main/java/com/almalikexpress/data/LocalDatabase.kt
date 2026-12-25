@@ -545,11 +545,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             // If the two channels format their reference differently (or one omits it),
             // link only on a strong, unique match: same sender, amount, currency and near-identical time.
             // Never fuzzy-link incomplete timestamps or ambiguous candidates.
-            var fuzzyCrossSourceLinked = false
-            var ambiguousCrossSourceCandidate = false
+            var possibleCrossSourceCandidate = false
             if (!duplicateReference && !crossSourceReferenceConflict &&
                 allowFuzzyCrossSourceMatch && person.isNotBlank()) {
                 val candidates = mutableListOf<Pair<Long, String>>()
+                var nearbyCandidateCount = 0
                 db.query(
                     "operations",
                     arrayOf("id", "source", "person", "created_at", "note"),
@@ -560,10 +560,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     while (cursor.moveToNext()) {
                         val existingPerson = cursor.getString(cursor.getColumnIndexOrThrow("person")).orEmpty()
                         val existingTime = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
-                        if (normalizeTransferIdentity(existingPerson) == normalizeTransferIdentity(person) &&
-                            kotlin.math.abs(existingTime - createdAt) <= 120_000L) {
-                            candidates += cursor.getLong(cursor.getColumnIndexOrThrow("id")) to
-                                cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                        if (kotlin.math.abs(existingTime - createdAt) <= 120_000L) {
+                            nearbyCandidateCount++
+                            if (normalizeTransferIdentity(existingPerson) == normalizeTransferIdentity(person)) {
+                                candidates += cursor.getLong(cursor.getColumnIndexOrThrow("id")) to
+                                    cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                            }
                         }
                     }
                 }
@@ -577,19 +579,21 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     }
                     db.setTransactionSuccessful()
                     return false
-                } else if (candidates.size > 1) {
-                    ambiguousCrossSourceCandidate = true
+                } else if (candidates.size > 1 || nearbyCandidateCount > 0) {
+                    // A near-time same-amount transaction with a different or ambiguous sender
+                    // is not safe to merge, but must not silently enter the totals either.
+                    possibleCrossSourceCandidate = true
                 }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceReferenceConflict || ambiguousCrossSourceCandidate
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceReferenceConflict || possibleCrossSourceCandidate
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
                 if (crossSourceReferenceConflict) add("رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان؛ يلزم التحقق اليدوي.")
-                if (ambiguousCrossSourceCandidate) add("توجد أكثر من عملية محتملة بنفس المرسل والمبلغ والعملة والوقت؛ لم يتم الدمج ويلزم التحقق اليدوي.")
+                if (possibleCrossSourceCandidate) add("يوجد إشعار من مصدر آخر قريب في الوقت وبنفس المبلغ والعملة؛ لم يتم الدمج تلقائياً لأن تطابق هوية المرسل غير مؤكد، ويلزم التحقق اليدوي.")
                 if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
