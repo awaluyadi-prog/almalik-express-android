@@ -175,6 +175,25 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun sameReferenceFromBankAndWhatsAppIsLinkedWithoutCreatingSecondOperation() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل العملية", 2500.0, "YER", "CROSS-SOURCE-001", now,
+            "إشعار البنك", "بنك الشرق اليمني"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "مرسل العملية", 2500.0, "YER", "CROSS-SOURCE-001", now,
+            "إشعار واتساب", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertEquals("بنك الشرق اليمني", operations.single().source)
+        assertTrue(operations.single().note.contains("ورد الإشعار نفسه أيضاً عبر: واتساب"))
+        database.close()
+    }
+
+    @Test
     fun duplicateCanBeCorrectedWhenItsReferenceWasReadIncorrectly() {
         val database = LocalDatabase(context)
         val now = System.currentTimeMillis()
