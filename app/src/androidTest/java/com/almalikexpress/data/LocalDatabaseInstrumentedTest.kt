@@ -224,6 +224,14 @@ class LocalDatabaseInstrumentedTest {
         assertTrue(conflicts.all {
             it.note.contains("رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان")
         })
+        val conflictToCorrect = conflicts.first()
+        assertFalse(database.updateStatus(conflictToCorrect.id, "بانتظار التسليم"))
+        assertTrue(database.updateOperation(
+            conflictToCorrect.id, conflictToCorrect.direction, conflictToCorrect.source,
+            conflictToCorrect.person, conflictToCorrect.amount + 1.0, conflictToCorrect.currency,
+            conflictToCorrect.reference, conflictToCorrect.note, conflictToCorrect.createdAt
+        ))
+        assertTrue(database.updateStatus(conflictToCorrect.id, "بانتظار التسليم"))
         database.close()
     }
 
