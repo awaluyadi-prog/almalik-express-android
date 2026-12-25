@@ -13,23 +13,49 @@ class BankNotificationListener : NotificationListenerService() {
     }
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
-        val extras = sbn?.notification?.extras ?: return
-        val parts = mutableListOf<String>()
-        listOf(
-            Notification.EXTRA_TITLE,
-            Notification.EXTRA_TEXT,
-            Notification.EXTRA_BIG_TEXT,
-            Notification.EXTRA_SUB_TEXT,
-            Notification.EXTRA_INFO_TEXT
-        ).forEach { key ->
-            extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-        }
-        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-            line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+        val notification = sbn?.notification ?: return
+        val extras = notification.extras ?: return
+        val packageName = sbn.packageName.orEmpty()
+        val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+        val parts = linkedSetOf<String>()
+
+        // WhatsApp uses MessagingStyle on many Android versions. Its actual message
+        // bodies live in android.messages bundles, not necessarily in EXTRA_BIG_TEXT.
+        if (isWhatsApp) {
+            listOf(
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_INFO_TEXT
+            ).forEach { key ->
+                extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+            listOf(Notification.EXTRA_MESSAGES, Notification.EXTRA_HISTORIC_MESSAGES).forEach { key ->
+                extras.getParcelableArray(key)?.forEach { item ->
+                    val messageBundle = item as? android.os.Bundle ?: return@forEach
+                    messageBundle.getCharSequence("text")?.toString()
+                        ?.takeIf { it.isNotBlank() }?.let(parts::add)
+                }
+            }
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+        } else {
+            listOf(
+                Notification.EXTRA_TITLE,
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_INFO_TEXT
+            ).forEach { key ->
+                extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
         }
 
-        val message = parts.distinct().joinToString("\n")
-        val packageName = sbn.packageName.orEmpty()
+        val message = parts.joinToString("\n")
         if (packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b") {
             val parsed = WhatsAppTransferParser.parse(message) ?: return
             val note = buildString {
