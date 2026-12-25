@@ -32,7 +32,7 @@ object SharqNotificationParser {
             val voucher = Regex("(?im)^\\s*رقم\\s+السند\\s*[:：]\\s*\\[?([0-9]+)")
                 .find(text)?.groupValues?.getOrNull(1).orEmpty()
             val accountMatch = Regex(
-                "(?im)^\\s*الحساب\\s*[:：]\\s*\\[?([0-9]+)\\]?\\s*(?:\\(([^)\\r\\n]+)\\)|\\[([^]\\r\\n]+)\\])?"
+                "(?im)^\\s*الحساب\\s*[:：]\\s*\\[?([0-9]+)\\]?\\s*(?:\\(([^)\\r\\n]+)\\)|\\[([^\\]\\r\\n]+)\\])?"
             ).find(text)
             val accountOwner = accountMatch?.groupValues?.getOrNull(2)?.ifBlank {
                 accountMatch.groupValues.getOrNull(3).orEmpty()
