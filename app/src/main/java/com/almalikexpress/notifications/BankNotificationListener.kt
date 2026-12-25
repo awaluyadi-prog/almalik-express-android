@@ -19,26 +19,19 @@ class BankNotificationListener : NotificationListenerService() {
         val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
         val parts = linkedSetOf<String>()
 
-        // WhatsApp uses MessagingStyle on many Android versions. Its actual message
-        // bodies live in android.messages bundles, not necessarily in EXTRA_BIG_TEXT.
+        // Read one WhatsApp message only. MessagingStyle may expose older conversation
+        // history alongside the current alert; combining those entries can mix transactions.
         if (isWhatsApp) {
-            listOf(
-                Notification.EXTRA_TEXT,
-                Notification.EXTRA_BIG_TEXT,
-                Notification.EXTRA_SUB_TEXT,
-                Notification.EXTRA_INFO_TEXT
-            ).forEach { key ->
-                extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-            }
-            listOf(Notification.EXTRA_MESSAGES, Notification.EXTRA_HISTORIC_MESSAGES).forEach { key ->
-                extras.getParcelableArray(key)?.forEach { item ->
-                    (item as? android.os.Bundle)?.getCharSequence("text")?.toString()
-                        ?.takeIf { it.isNotBlank() }?.let(parts::add)
-                }
-            }
-            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-                line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-            }
+            val visibleText = sequenceOf(
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ).firstOrNull { !it.isNullOrBlank() }
+            val latestMessagingText = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                ?.lastOrNull()
+                ?.let { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }
+            (visibleText ?: latestMessagingText)
+                ?.takeIf { it.isNotBlank() }
+                ?.let(parts::add)
         } else {
             listOf(
                 Notification.EXTRA_TITLE,
