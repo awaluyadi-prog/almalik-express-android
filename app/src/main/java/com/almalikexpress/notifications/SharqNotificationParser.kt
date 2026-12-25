@@ -37,7 +37,7 @@ object SharqNotificationParser {
             val accountOwner = accountMatch?.groupValues?.getOrNull(2)?.ifBlank {
                 accountMatch.groupValues.getOrNull(3).orEmpty()
             }.orEmpty()
-            val depositor = Regex("(?im)^\\s*المودع\\s*[:：]\\s*\\[?([^]\\r\\n•]+)")
+            val depositor = Regex("(?im)^\\s*المودع\\s*[:：]\\s*\\[?([^\\]\\r\\n•]+)")
                 .find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', '،').orEmpty()
             val voucherDate = Regex("(?im)^\\s*تاريخ\\s+السند\\s*[:：]\\s*\\[?([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})")
                 .find(text)?.groupValues?.getOrNull(1)
