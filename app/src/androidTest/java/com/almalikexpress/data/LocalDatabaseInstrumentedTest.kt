@@ -236,6 +236,64 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun bankAndWhatsAppWithDifferentReferencesButSameTransferAreLinkedOnce() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "وليد أحمد عبده محمد", 50000.0, "YER", "BANK-REF-001", now,
+            "إشعار البنك", "بنك الشرق اليمني"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "وليد احمد عبده محمد", 50000.0, "YER", "WA-REF-OTHER", now + 30_000L,
+            "رسالة واتساب", "واتساب", allowFuzzyCrossSourceMatch = true
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertTrue(operations.single().note.contains("تمت مطابقة إشعار واتساب"))
+        database.close()
+    }
+
+    @Test
+    fun bankAndWhatsAppWithMissingReferenceCanBeLinkedWhenTimeAndSenderAreReliable() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "وليد احمد عبده محمد", 25000.0, "YER", "KURAIMI-REF-01", now,
+            "إشعار البنك", "بنك الكريمي"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "وليد احمد عبده محمد", 25000.0, "YER", "", now + 20_000L,
+            "واتساب دون مرجع لكن التاريخ والمرسل ظاهران", "واتساب",
+            requiresReview = true, allowFuzzyCrossSourceMatch = true
+        ))
+        assertEquals(1, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
+    fun ambiguousCrossSourceCandidatesAreNotMergedAndRequireReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل واحد", 1000.0, "YER", "AMBIG-1", now,
+            "عملية أولى", "بنك الشرق اليمني"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل واحد", 1000.0, "YER", "AMBIG-2", now + 30_000L,
+            "عملية ثانية", "بنك الكريمي"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل واحد", 1000.0, "YER", "AMBIG-WA", now + 15_000L,
+            "رسالة واتساب محتملة", "واتساب", allowFuzzyCrossSourceMatch = true
+        ))
+        val candidate = database.listOperations().first { it.reference == "AMBIG-WA" }
+        assertEquals("يحتاج مراجعة", candidate.status)
+        assertTrue(candidate.note.contains("أكثر من عملية محتملة"))
+        assertEquals(3, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
     fun duplicateCanBeCorrectedWhenItsReferenceWasReadIncorrectly() {
         val database = LocalDatabase(context)
         val now = System.currentTimeMillis()
