@@ -4,26 +4,42 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 data class ParsedWhatsAppTransfer(
-    val sender: String, val amount: Double, val currency: String,
-    val reference: String, val createdAt: Long, val originalText: String
+    val sender: String,
+    val amount: Double,
+    val currency: String,
+    val reference: String,
+    val createdAt: Long,
+    val originalText: String,
+    val dateMissing: Boolean
 )
 
 /**
- * Parses only clearly identifiable incoming payment/transfer notifications.
- * Balance figures are deliberately excluded from amount extraction.
+ * Accepts only explicit incoming-payment wording.
+ * Generic words such as "transfer" or "payment" are intentionally insufficient:
+ * they can describe money sent out as well as money received.
  */
 object WhatsAppTransferParser {
     fun parse(raw: String): ParsedWhatsAppTransfer? {
         val text = normalize(raw)
-        val transferHint = listOf(
-            "حوالة", "تحويل", "تم ارسال", "تم إرسال", "تم استلام",
-            "استلمت", "أستلمت", "استلام قيمة مشتريات", "تم ايداع",
-            "تم إيداع", "ايداع مبلغ", "إيداع مبلغ", "عملية دفع",
-            "transfer", "payment", "sent", "received", "deposit"
-        ).any { text.contains(it, ignoreCase = true) }
-        if (!transferHint) return null
+        val lower = text.lowercase(Locale.ROOT)
 
-        // Prefer an amount explicitly associated with the transaction, not the later balance.
+        val outgoingHints = listOf(
+            "تم ارسال", "تم إرسال", "ارسلت", "أرسلت", "قمت بالتحويل",
+            "حوالة صادرة", "تحويل صادر", "تم خصم", "خصم من", "سحب مبلغ",
+            "sent", "you sent", "outgoing", "debited"
+        )
+        if (outgoingHints.any { lower.contains(it.lowercase(Locale.ROOT)) }) return null
+
+        val incomingHints = listOf(
+            "تم استلام", "استلمت", "أستلمت", "وصلتك حوالة", "حوالة واردة",
+            "تحويل وارد", "استلام قيمة مشتريات", "تم ايداع", "تم إيداع",
+            "ايداع مبلغ", "إيداع مبلغ", "إيداع الى الحساب", "إيداع إلى الحساب",
+            "إيداع في الحساب", "تمت إضافة مبلغ", "تم إضافة مبلغ",
+            "received", "deposit", "credited", "incoming transfer"
+        )
+        if (incomingHints.none { lower.contains(it.lowercase(Locale.ROOT)) }) return null
+
+        // Prefer a transaction amount paired with a supported currency; ignore bare balances.
         val amountMatch = Regex(
             """(?i)(?:(?:مبلغ|قيمة(?:\s+المشتريات)?)\s*[:：]?\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(ريال\s*(?:يمني|سعودي)?|ر\.ي|ر\.س|دولار|USD|SAR|YER)"""
         ).find(text) ?: return null
@@ -42,7 +58,7 @@ object WhatsAppTransferParser {
         ).find(text)?.groupValues?.get(1).orEmpty()
 
         val sender = Regex(
-            """(?i)(?:المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)"""
+            """(?i)(?:المرسل|sender|from|من)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)"""
         ).find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
 
         val date = Regex("""([0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})""").find(text)?.value
@@ -53,8 +69,13 @@ object WhatsAppTransferParser {
         }.getOrNull() else null
 
         return ParsedWhatsAppTransfer(
-            sender, amount, currency, reference,
-            timestamp ?: System.currentTimeMillis(), raw
+            sender = sender,
+            amount = amount,
+            currency = currency,
+            reference = reference,
+            createdAt = timestamp ?: System.currentTimeMillis(),
+            originalText = raw,
+            dateMissing = timestamp == null
         )
     }
 
