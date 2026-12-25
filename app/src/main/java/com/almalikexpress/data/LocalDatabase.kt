@@ -499,38 +499,50 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         db.beginTransaction()
         try {
             var duplicateReference = false
+            var crossSourceReferenceConflict = false
             if (reference.isNotBlank()) {
                 db.query("operations", arrayOf("id"), "source=? AND reference=?",
                     arrayOf(source, reference), null, null, null).use {
                     duplicateReference = it.moveToFirst()
                 }
 
-                // The same bank transaction may arrive through both its bank app and
-                // WhatsApp. Keep one operation row and annotate the additional source.
-                db.query("operations", arrayOf("id", "note"), "reference=? AND source<>?",
-                    arrayOf(reference, source), null, null, null).use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val existingId = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
-                        val existingNote = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
-                        val sourceNote = "ورد الإشعار نفسه أيضاً عبر: $source."
-                        if (!existingNote.contains(sourceNote)) {
-                            val updated = ContentValues().apply {
-                                put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                // Link cross-source notifications only when the transaction identity agrees.
+                // A reused/misread reference with a different amount or currency must be reviewed.
+                db.query(
+                    "operations",
+                    arrayOf("id", "note", "amount", "currency", "direction"),
+                    "reference=? AND source<>?",
+                    arrayOf(reference, source), null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val sameTransaction = cursor.getString(cursor.getColumnIndexOrThrow("direction")) == "وارد" &&
+                            cursor.getString(cursor.getColumnIndexOrThrow("currency")) == currency &&
+                            kotlin.math.abs(cursor.getDouble(cursor.getColumnIndexOrThrow("amount")) - amount) < 0.000001
+                        if (sameTransaction) {
+                            val existingId = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
+                            val existingNote = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                            val sourceNote = "ورد الإشعار نفسه أيضاً عبر: $source."
+                            if (!existingNote.contains(sourceNote)) {
+                                val updated = ContentValues().apply {
+                                    put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                                }
+                                db.update("operations", updated, "id=?", arrayOf(existingId.toString()))
                             }
-                            db.update("operations", updated, "id=?", arrayOf(existingId.toString()))
+                            db.setTransactionSuccessful()
+                            return false
                         }
-                        db.setTransactionSuccessful()
-                        return false
+                        crossSourceReferenceConflict = true
                     }
                 }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceReferenceConflict
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
+                if (crossSourceReferenceConflict) add("رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان؛ يلزم التحقق اليدوي.")
                 if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
