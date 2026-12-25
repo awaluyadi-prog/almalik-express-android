@@ -288,8 +288,27 @@ class LocalDatabaseInstrumentedTest {
         ))
         val candidate = database.listOperations().first { it.reference == "AMBIG-WA" }
         assertEquals("يحتاج مراجعة", candidate.status)
-        assertTrue(candidate.note.contains("أكثر من عملية محتملة"))
+        assertTrue(candidate.note.contains("لم يتم الدمج تلقائياً"))
         assertEquals(3, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
+    fun nearbySameAmountWithDifferentSenderIsHeldForReviewNotMerged() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل البنك", 5000.0, "YER", "BANK-NEAR-001", now,
+            "إشعار البنك", "بنك الشرق اليمني"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "اسم مختلف", 5000.0, "YER", "WA-NEAR-001", now + 10_000L,
+            "رسالة واتساب محتملة", "واتساب", allowFuzzyCrossSourceMatch = true
+        ))
+        val wa = database.listOperations().first { it.reference == "WA-NEAR-001" }
+        assertEquals("يحتاج مراجعة", wa.status)
+        assertTrue(wa.note.contains("تطابق هوية المرسل غير مؤكد"))
+        assertEquals(2, database.listOperations().size)
         database.close()
     }
 
