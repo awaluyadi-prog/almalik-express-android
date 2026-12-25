@@ -619,6 +619,16 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             if (dateMinuteChanged) {
                 effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
             }
+            val previousAmount = old.getAsString("amount")?.toDoubleOrNull()
+            val transactionFieldsChanged = previousAmount == null ||
+                kotlin.math.abs(previousAmount - amount) >= 0.000001 ||
+                (old.getAsString("currency") ?: "") != currency
+            if (transactionFieldsChanged) {
+                effectiveNote = effectiveNote.replace(
+                    "رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان؛ يلزم التحقق اليدوي.",
+                    ""
+                ).trim()
+            }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
                 "amount" to amount.toString(), "currency" to currency,
@@ -723,6 +733,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             "تاريخ الإشعار غير صالح",
                             "رقم المرجع غير موجود",
                             "رقم المرجع مكرر",
+                            "رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان",
                             "فترة مقفلة"
                         )
                         reviewReady = person.isNotBlank() && person != "غير محدد" &&
