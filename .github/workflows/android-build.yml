@@ -48,8 +48,12 @@ jobs:
           if-no-files-found: error
 
   instrumentation:
-    name: Encrypted database tests on Android emulator
+    name: Encrypted database tests on Android ${{ matrix.api-level }} emulator
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 30]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -72,7 +76,7 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-30;google_apis;x86_64"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-29;google_apis;x86_64" "system-images;android-30;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
@@ -84,7 +88,7 @@ jobs:
       - name: Run Android database tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
