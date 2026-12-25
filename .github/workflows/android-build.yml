@@ -94,9 +94,12 @@ jobs:
           profile: pixel_2
           disk-size: 2048M
           pre-emulator-launch-script: |
-            CONFIG="$ANDROID_AVD_HOME/test.avd/config.ini"
+            CONFIG="$HOME/.android/avd/test.avd/config.ini"
+            test -f "$CONFIG"
             sed -i '/^disk.dataPartition.size=/d' "$CONFIG"
             printf '\ndisk.dataPartition.size=2048M\n' >> "$CONFIG"
+            echo "Verified AVD data partition setting:"
+            grep '^disk.dataPartition.size=' "$CONFIG"
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
