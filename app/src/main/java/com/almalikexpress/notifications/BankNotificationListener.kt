@@ -67,7 +67,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = parsed.createdAt,
                     note = note,
                     source = "واتساب",
-                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank() || parsed.dateMissing
+                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank() || parsed.dateMissing,
+                    allowFuzzyCrossSourceMatch = !parsed.dateMissing && parsed.sender.isNotBlank()
                 ) }
             }
             return
@@ -92,7 +93,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = shellan.createdAt,
                     note = note,
                     source = "محفظة شلن",
-                    requiresReview = shellan.dateMissing
+                    requiresReview = shellan.dateMissing,
+                    allowFuzzyCrossSourceMatch = !shellan.dateMissing && shellan.sender.isNotBlank()
                 ) }
             }
             return
@@ -118,7 +120,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = kuraimi.createdAt,
                     note = kuraimiNote,
                     source = "بنك الكريمي",
-                    requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank()
+                    requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank(),
+                    allowFuzzyCrossSourceMatch = !kuraimi.dateMissing && kuraimi.sender.isNotBlank()
                 ) }
             }
             return
@@ -142,7 +145,8 @@ class BankNotificationListener : NotificationListenerService() {
                 createdAt = sharq.createdAt,
                 note = sharqNote,
                 source = "بنك الشرق اليمني",
-                requiresReview = sharq.dateMissing || sharq.reference.isBlank()
+                requiresReview = sharq.dateMissing || sharq.reference.isBlank(),
+                allowFuzzyCrossSourceMatch = !sharq.dateMissing && sharq.sender.isNotBlank()
             ) }
         }
     }
