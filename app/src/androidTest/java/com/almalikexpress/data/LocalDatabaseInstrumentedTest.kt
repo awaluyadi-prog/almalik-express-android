@@ -389,6 +389,25 @@ class LocalDatabaseInstrumentedTest {
         database.close()
     }
 
+    @Test
+    fun outgoingNotificationIsStoredAsOutgoingNotIncoming() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-WA-001",
+            createdAt = System.currentTimeMillis(),
+            note = "اختبار عملية صادرة",
+            source = "واتساب",
+            direction = "صادر"
+        ))
+        val operation = database.listOperations().single()
+        assertEquals("صادر", operation.direction)
+        assertEquals("بانتظار التسليم", operation.status)
+        database.close()
+    }
+
     private fun clearTestDatabaseAndKey() {
         listOf(
             "almalik_express.db",
