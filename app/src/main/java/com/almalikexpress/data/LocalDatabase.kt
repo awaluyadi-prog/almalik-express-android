@@ -522,12 +522,17 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val isBankWhatsAppPair =
                             (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) ||
                             (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي"))
-                        if (isBankWhatsAppPair && existingDirection == "وارد" && withinMatchWindow) {
-                            if (existingAmount == amount && existingCurrency == currency) {
-                                matches += existingId to existingNote
-                            } else {
-                                crossSourceConflict = true
-                            }
+                        if (isBankWhatsAppPair &&
+                            existingDirection == "وارد" &&
+                            withinMatchWindow &&
+                            existingAmount == amount &&
+                            existingCurrency == currency
+                        ) {
+                            matches += existingId to existingNote
+                        } else {
+                            // A shared reference with any non-matching candidate is ambiguous.
+                            // Do not merge one apparently matching row while ignoring another.
+                            crossSourceConflict = true
                         }
                     }
                     if (matches.size == 1 && !crossSourceConflict && !duplicateReference) {
