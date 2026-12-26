@@ -16,13 +16,15 @@ class WhatsAppTransferParserTest {
     }
 
     @Test
-    fun doesNotClassifyOutgoingPurchaseOrPaymentAsIncoming() {
-        assertNull(WhatsAppTransferParser.parse(
+    fun classifiesOutgoingPaymentAndTransferAsOutgoing() {
+        val purchase = WhatsAppTransferParser.parse(
             "تم الدفع بنجاح، عملية شراء بقيمة 5,000 ريال يمني، المرجع: WA-OUT-001"
-        ))
-        assertNull(WhatsAppTransferParser.parse(
+        )
+        assertEquals("صادر", purchase?.direction)
+        val transfer = WhatsAppTransferParser.parse(
             "تم إرسال حوالة بمبلغ 5,000 ريال يمني، المرجع: WA-OUT-002"
-        ))
+        )
+        assertEquals("صادر", transfer?.direction)
     }
 
     @Test
