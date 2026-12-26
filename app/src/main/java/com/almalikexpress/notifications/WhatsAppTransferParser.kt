@@ -15,13 +15,21 @@ data class ParsedWhatsAppTransfer(
 object WhatsAppTransferParser {
     fun parse(raw: String): ParsedWhatsAppTransfer? {
         val text = normalize(raw)
-        val transferHint = listOf(
-            "حوالة", "تحويل", "تم ارسال", "تم إرسال", "تم استلام",
-            "استلمت", "أستلمت", "استلام قيمة مشتريات", "تم ايداع",
-            "تم إيداع", "ايداع مبلغ", "إيداع مبلغ", "عملية دفع",
-            "transfer", "payment", "sent", "received", "deposit"
+        // This parser feeds the incoming ledger only. Explicit outgoing phrases
+        // must never be classified as incoming credits.
+        val outgoingHint = listOf(
+            "تم ارسال", "تم إرسال", "ارسلت", "أرسلت", "خصم من حساب",
+            "عملية شراء", "عملية دفع", "تم الدفع", "تم سداد",
+            "sent", "payment sent", "purchase", "paid"
         ).any { text.contains(it, ignoreCase = true) }
-        if (!transferHint) return null
+        if (outgoingHint) return null
+        val incomingHint = listOf(
+            "حوالة واردة", "تحويل وارد", "تم استلام", "استلمت", "أستلمت",
+            "استلام قيمة مشتريات", "تم ايداع", "تم إيداع", "ايداع مبلغ",
+            "إيداع مبلغ", "تم تحويل مبلغ إليك", "تم تحويل مبلغ اليك",
+            "received", "deposit received", "incoming transfer"
+        ).any { text.contains(it, ignoreCase = true) }
+        if (!incomingHint) return null
 
         // Prefer an amount explicitly associated with the transaction, not the later balance.
         val amountMatch = Regex(
