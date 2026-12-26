@@ -22,6 +22,8 @@ object KuraimiNotificationParser {
         val text = normalizeText(raw).replace('٬', ',').replace('٫', '.')
         if (!(text.contains("بنك الكريمي") || text.contains("كريمي جوال") || text.contains("ام فلوس"))) return null
         if (!(text.contains("تم تنفيذ عملية تحويل مالي") || text.contains("المبلغ المحول"))) return null
+        if (listOf("تم خصم", "عملية شراء", "تمت عملية دفع", "تم ارسال حوالة", "تم إرسال حوالة", "حوالة صادرة", "تحويل صادر", "سحب مبلغ", "مشتريات")
+                .any { text.contains(it) }) return null
 
         fun field(regex: Regex): String =
             regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ', '،').orEmpty()
@@ -35,9 +37,9 @@ object KuraimiNotificationParser {
         val amount = amountText.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
         val currencyText = field(Regex("(?is)العملة\\s*:\\s*([^\\]\\r\\n•]+)"))
         val currency = when {
-            currencyText.contains("يمني") -> "YER"
-            currencyText.contains("سعودي") -> "SAR"
-            currencyText.contains("دولار") -> "USD"
+            currencyText.contains("يمني") || currencyText.equals("ر.ي") || currencyText.equals("YER", true) -> "YER"
+            currencyText.contains("سعودي") || currencyText.equals("ر.س") || currencyText.equals("SAR", true) -> "SAR"
+            currencyText.contains("دولار") || currencyText.equals("USD", true) -> "USD"
             else -> return null
         }
         val reference = field(Regex("(?is)الرقم المرجعي للحوالة\\s*\\([^)]*\\)\\s*:\\s*\\[?([0-9]+)"))

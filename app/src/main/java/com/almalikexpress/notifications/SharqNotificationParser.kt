@@ -21,18 +21,20 @@ object SharqNotificationParser {
         val text = normalizeDigits(raw).replace('٬', ',').replace('٫', '.')
         if (!(text.contains("بنك الشرق") || text.contains("الشرق موبايلي") || text.contains("ثواني كاش"))) return null
         if (!text.contains("تم تحويل مبلغ وقدره")) return null
+        if (listOf("تم خصم", "عملية شراء", "تمت عملية دفع", "تم ارسال حوالة", "تم إرسال حوالة", "حوالة صادرة", "تحويل صادر", "سحب مبلغ", "مشتريات")
+                .any { text.contains(it) }) return null
 
         fun field(regex: Regex): String =
             regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ', '،').orEmpty()
 
         val recipient = field(Regex("(?is)مرحباً\\s*\\[?([^\\]،\\r\\n]+)"))
-        val amountMatch = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*\\]?\\s*(ريال\\s*(?:سعودي|يمني)|دولار(?:\\s*أمريكي)?)").find(text) ?: return null
+        val amountMatch = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*\\]?\\s*(ريال\\s*(?:سعودي|يمني)|ر\\.س|ر\\.ي|دولار(?:\\s*أمريكي)?|SAR|YER|USD)").find(text) ?: return null
         val amount = amountMatch.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
         val label = amountMatch.groupValues[2]
         val currency = when {
-            label.contains("سعودي") -> "SAR"
-            label.contains("يمني") -> "YER"
-            label.contains("دولار") -> "USD"
+            label.contains("سعودي") || label.equals("ر.س") || label.equals("SAR", true) -> "SAR"
+            label.contains("يمني") || label.equals("ر.ي") || label.equals("YER", true) -> "YER"
+            label.contains("دولار") || label.equals("USD", true) -> "USD"
             else -> return null
         }
         val reference = field(Regex("(?is)رقم الحوالة\\s*/\\s*المرجع\\s*:\\s*\\[?([^\\]\\r\\n•]+)"))
