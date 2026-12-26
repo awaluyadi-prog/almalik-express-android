@@ -57,7 +57,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = parsed.createdAt,
                     note = note,
                     source = "واتساب",
-                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank()
+                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank(),
+                    direction = parsed.direction
                 ) }
             }
             return
