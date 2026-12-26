@@ -32,5 +32,8 @@ class WhatsAppTransferParserTest {
         assertNull(WhatsAppTransferParser.parse(
             "تحويل مبلغ 5,000 ريال يمني، المرجع: WA-UNCLEAR-001"
         ))
+        assertNull(WhatsAppTransferParser.parse(
+            "استلام قيمة مشتريات 5,000 ريال يمني، المرجع: WA-UNCLEAR-002"
+        ))
     }
 }
