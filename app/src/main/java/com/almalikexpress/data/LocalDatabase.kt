@@ -478,7 +478,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
 
     /**
-     * Stores parsed incoming notifications locally. Cross-source confirmation is merged only
+     * Stores parsed notifications locally. Cross-source incoming confirmation is merged only
      * when reference, amount, currency, direction, and a 15-minute time window agree.
      * Same-source repeats and ambiguous/conflicting candidates remain available for review.
      */
