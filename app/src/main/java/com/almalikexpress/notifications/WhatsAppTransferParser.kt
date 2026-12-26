@@ -39,7 +39,6 @@ object WhatsAppTransferParser {
         )
         if (incomingHints.none { lower.contains(it.lowercase(Locale.ROOT)) }) return null
 
-        // Prefer a transaction amount paired with a supported currency; ignore bare balances.
         val amountMatch = Regex(
             """(?i)(?:(?:مبلغ|قيمة(?:\s+المشتريات)?)\s*[:：]?\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(ريال\s*(?:يمني|سعودي)?|ر\.ي|ر\.س|دولار|USD|SAR|YER)"""
         ).find(text) ?: return null
@@ -57,8 +56,10 @@ object WhatsAppTransferParser {
             """(?i)(?:رقم\s*(?:ال)?مرجع|المرجع|reference|ref|قيد\s*رقم)\s*[:：#-]?\s*([A-Za-z0-9-]{4,})"""
         ).find(text)?.groupValues?.get(1).orEmpty()
 
+        // Accept sender names only from explicit, labeled fields.
+        // A free-standing "من" in ordinary prose must not become a person name.
         val sender = Regex(
-            """(?i)(?:المرسل|sender|from|من)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)"""
+            """(?im)(?:^|[,،\n]\s*)(?:المرسل|sender|from|من)\s*[:：]\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)"""
         ).find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
 
         val date = Regex("""([0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})""").find(text)?.value
