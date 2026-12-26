@@ -94,7 +94,7 @@ jobs:
           profile: pixel_2
           disk-size: 2048M
           pre-emulator-launch-script: |
-            CONFIG="$HOME/.android/avd/test.avd/config.ini"
+            CONFIG="/home/runner/.android/avd/test.avd/config.ini"
             test -f "$CONFIG"
             sed -i '/^disk.dataPartition.size=/d' "$CONFIG"
             printf '\ndisk.dataPartition.size=2048M\n' >> "$CONFIG"
