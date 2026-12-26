@@ -499,19 +499,61 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         db.beginTransaction()
         try {
             var duplicateReference = false
+            var crossSourceConflict = false
             if (reference.isNotBlank()) {
-                db.query("operations", arrayOf("id"), "source=? AND reference=?",
-                    arrayOf(source, reference), null, null, null).use {
-                    duplicateReference = it.moveToFirst()
+                db.query("operations", arrayOf("id", "source", "amount", "currency", "status", "note"),
+                    "reference=? AND status<>?", arrayOf(reference, "مكرر ملغي"), null, null, "id DESC").use { c ->
+                    val matches = mutableListOf<Pair<Long, String>>()
+                    while (c.moveToNext()) {
+                        val existingId = c.getLong(0)
+                        val existingSource = c.getString(1)
+                        val existingAmount = c.getDouble(2)
+                        val existingCurrency = c.getString(3)
+                        val existingStatus = c.getString(4)
+                        val existingNote = c.getString(5).orEmpty()
+                        if (existingSource == source) {
+                            duplicateReference = true
+                            continue
+                        }
+                        val isBankWhatsAppPair =
+                            (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) ||
+                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي"))
+                        if (isBankWhatsAppPair) {
+                            if (existingAmount == amount && existingCurrency == currency) {
+                                matches += existingId to existingNote
+                            } else {
+                                crossSourceConflict = true
+                            }
+                        }
+                    }
+                    if (matches.size == 1 && !crossSourceConflict && !duplicateReference) {
+                        val (matchedId, previousNote) = matches.single()
+                        val confirmation = "وصل تأكيد للعملية نفسها من مصدر إضافي: $source (المرجع $reference)."
+                        if (!previousNote.contains(confirmation)) {
+                            val updated = db.update("operations", ContentValues().apply {
+                                put("note", listOf(previousNote, confirmation).filter { it.isNotBlank() }.joinToString(" • "))
+                            }, "id=?", arrayOf(matchedId.toString()))
+                            if (updated == 1) {
+                                db.setTransactionSuccessful()
+                                return false
+                            }
+                        } else {
+                            db.setTransactionSuccessful()
+                            return false
+                        }
+                    } else if (matches.size > 1) {
+                        crossSourceConflict = true
+                    }
                 }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceConflict
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
+                if (crossSourceConflict) add("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.")
                 if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
