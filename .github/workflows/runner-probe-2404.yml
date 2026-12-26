@@ -1,0 +1,12 @@
+name: Actions runner diagnostic 24.04
+on:
+  push:
+    branches: ["diagnostic/actions-runner-ubuntu2404"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm Ubuntu 24.04 hosted runner starts
+        run: echo "HOSTED_RUNNER_2404_STARTED"
