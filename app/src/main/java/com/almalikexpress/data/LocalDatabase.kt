@@ -478,8 +478,9 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
 
     /**
-     * Stores every parsed incoming notification locally. Repeated source/reference values
-     * are retained in review so the operator can resolve them as corrected data or duplicates.
+     * Stores parsed incoming notifications locally. Cross-source confirmation is merged only
+     * when reference, amount, currency, direction, and a 15-minute time window agree.
+     * Same-source repeats and ambiguous/conflicting candidates remain available for review.
      */
     fun addIncomingNotification(
         person: String,
@@ -501,7 +502,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             var duplicateReference = false
             var crossSourceConflict = false
             if (reference.isNotBlank()) {
-                db.query("operations", arrayOf("id", "source", "amount", "currency", "status", "note"),
+                db.query("operations", arrayOf("id", "source", "amount", "currency", "status", "note", "created_at", "direction"),
                     "reference=? AND status<>?", arrayOf(reference, "مكرر ملغي"), null, null, "id DESC").use { c ->
                     val matches = mutableListOf<Pair<Long, String>>()
                     while (c.moveToNext()) {
@@ -511,6 +512,9 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val existingCurrency = c.getString(3)
                         val existingStatus = c.getString(4)
                         val existingNote = c.getString(5).orEmpty()
+                        val existingCreatedAt = c.getLong(6)
+                        val existingDirection = c.getString(7)
+                        val withinMatchWindow = kotlin.math.abs(existingCreatedAt - createdAt) <= 15L * 60L * 1000L
                         if (existingSource == source) {
                             duplicateReference = true
                             continue
@@ -518,7 +522,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val isBankWhatsAppPair =
                             (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) ||
                             (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي"))
-                        if (isBankWhatsAppPair) {
+                        if (isBankWhatsAppPair && existingDirection == "وارد" && withinMatchWindow) {
                             if (existingAmount == amount && existingCurrency == currency) {
                                 matches += existingId to existingNote
                             } else {
