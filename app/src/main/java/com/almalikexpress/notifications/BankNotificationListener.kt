@@ -39,10 +39,9 @@ class BankNotificationListener : NotificationListenerService() {
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ).firstOrNull { !it.isNullOrBlank() }
-            val latestMessagingText = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-                ?.lastOrNull()
-                ?.let { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }
-            (visibleText ?: latestMessagingText)
+            // Do not read EXTRA_MESSAGES: MessagingStyle may include conversation
+            // history, not just the notification currently displayed to the user.
+            visibleText
                 ?.takeIf { it.isNotBlank() }
                 ?.let(parts::add)
         } else {
