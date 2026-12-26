@@ -49,9 +49,12 @@ object WhatsAppTransferParser {
             """(?i)(?:رقم\s*(?:ال)?مرجع|المرجع|reference|ref|قيد\s*رقم)\s*[:：#-]?\s*([A-Za-z0-9-]{4,})"""
         ).find(text)?.groupValues?.get(1).orEmpty()
 
-        val sender = Regex(
-            """(?i)(?:المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)"""
-        ).find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
+        val partyPattern = if (direction == "صادر") {
+            Regex("""(?i)(?:المستلم|إلى|الى|recipient|to)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
+        } else {
+            Regex("""(?i)(?:المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
+        }
+        val sender = partyPattern.find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
 
         val date = Regex("""([0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})""").find(text)?.value
         val time = Regex("""([0-2]?[0-9]:[0-5][0-9])""").find(text)?.value
