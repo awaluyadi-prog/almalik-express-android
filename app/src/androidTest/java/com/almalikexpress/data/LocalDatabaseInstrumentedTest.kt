@@ -384,7 +384,8 @@ class LocalDatabaseInstrumentedTest {
         ))
         val operations = database.listOperations()
         assertEquals(2, operations.size)
-        assertTrue(operations.all { it.status == "بانتظار التسليم" })
+        assertEquals("يحتاج مراجعة", operations.first().status)
+        assertTrue(operations.first().note.contains("تعارض أو تعدد مرشحين"))
         database.close()
     }
 
