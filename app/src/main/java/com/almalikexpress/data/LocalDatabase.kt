@@ -504,7 +504,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             var duplicateReference = false
             var crossSourceConflict = false
             if (reference.isNotBlank()) {
-                db.query("operations", arrayOf("id", "source", "amount", "currency", "status", "note", "created_at", "direction"),
+                db.query("operations", arrayOf("id", "source", "amount", "currency", "note", "created_at", "direction", "person"),
                     "reference=? AND status<>?", arrayOf(reference, "مكرر ملغي"), null, null, "id DESC").use { c ->
                     val matches = mutableListOf<Pair<Long, String>>()
                     while (c.moveToNext()) {
@@ -512,10 +512,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val existingSource = c.getString(1)
                         val existingAmount = c.getDouble(2)
                         val existingCurrency = c.getString(3)
-                        val existingStatus = c.getString(4)
-                        val existingNote = c.getString(5).orEmpty()
-                        val existingCreatedAt = c.getLong(6)
-                        val existingDirection = c.getString(7)
+                        val existingNote = c.getString(4).orEmpty()
+                        val existingCreatedAt = c.getLong(5)
+                        val existingDirection = c.getString(6)
+                        val existingPerson = c.getString(7)
                         val withinMatchWindow = kotlin.math.abs(existingCreatedAt - createdAt) <= 15L * 60L * 1000L
                         if (existingSource == source) {
                             duplicateReference = true
@@ -528,7 +528,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             existingDirection == direction &&
                             withinMatchWindow &&
                             existingAmount == amount &&
-                            existingCurrency == currency
+                            existingCurrency == currency &&
+                            existingPerson == person
                         ) {
                             matches += existingId to existingNote
                         } else {
@@ -565,7 +566,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
                 if (crossSourceConflict) add("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.")
-                if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
+                if (closedPeriod) add("إشعار لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
             val values = ContentValues().apply {
