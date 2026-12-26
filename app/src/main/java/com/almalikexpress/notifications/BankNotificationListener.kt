@@ -43,7 +43,7 @@ class BankNotificationListener : NotificationListenerService() {
             val parsed = WhatsAppTransferParser.parse(message) ?: return
             val note = buildString {
                 append("مصدر الرسالة: واتساب")
-                if (parsed.sender.isNotBlank()) append("\\nالمرسل: ").append(parsed.sender)
+                if (parsed.sender.isNotBlank()) append("\\nالطرف الآخر: ").append(parsed.sender)
                 if (parsed.reference.isBlank()) append("\\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
                 append("\\nيرجى مراجعة بيانات الرسالة قبل التسليم.")
                 append("\\nنص الرسالة الأصلي:\\n").append(parsed.originalText)
