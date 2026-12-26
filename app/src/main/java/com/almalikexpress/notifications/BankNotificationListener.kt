@@ -38,7 +38,11 @@ class BankNotificationListener : NotificationListenerService() {
                 line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
             }
         }
-        val message = newestWhatsAppMessage ?: parts.distinct().joinToString("\n")
+        val message = newestWhatsAppMessage ?: if (isWhatsApp) {
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        } else {
+            parts.distinct().joinToString("\n")
+        }
         if (isWhatsApp) {
             val parsed = WhatsAppTransferParser.parse(message) ?: return
             val note = buildString {
