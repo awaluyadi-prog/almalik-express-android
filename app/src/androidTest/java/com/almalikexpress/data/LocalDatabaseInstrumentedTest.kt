@@ -332,6 +332,44 @@ class LocalDatabaseInstrumentedTest {
         migrated.close()
     }
 
+    @Test
+    fun exactBankAndWhatsAppMatchIsKeptAsOneIncomingOperation() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-001", now,
+            "إشعار البنك الأصلي", "بنك الكريمي"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-001", now,
+            "نص واتساب الأصلي", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertTrue(operations.single().note.contains("نص واتساب الأصلي"))
+        assertTrue(operations.single().note.contains("واتساب"))
+        database.close()
+    }
+
+    @Test
+    fun bankAndWhatsAppSameReferenceWithDifferentAmountRequiresReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-002", now,
+            "إشعار البنك", "بنك الكريمي"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5500.0, "YER", "CROSS-SOURCE-002", now,
+            "إشعار واتساب متعارض", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(2, operations.size)
+        assertEquals("يحتاج مراجعة", operations.first().status)
+        assertTrue(operations.first().note.contains("تعارض أو تعدد مرشحين"))
+        database.close()
+    }
+
     private fun clearTestDatabaseAndKey() {
         listOf(
             "almalik_express.db",
