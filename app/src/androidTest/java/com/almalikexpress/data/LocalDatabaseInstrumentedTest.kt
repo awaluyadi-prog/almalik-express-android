@@ -370,6 +370,24 @@ class LocalDatabaseInstrumentedTest {
         database.close()
     }
 
+    @Test
+    fun sameReferenceOnDifferentDaysIsNotMergedAcrossSources() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-003", now,
+            "إشعار البنك اليوم", "بنك الكريمي"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-003", now + 24L * 60L * 60L * 1000L,
+            "إشعار واتساب في يوم آخر", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(2, operations.size)
+        assertTrue(operations.all { it.status == "بانتظار التسليم" })
+        database.close()
+    }
+
     private fun clearTestDatabaseAndKey() {
         listOf(
             "almalik_express.db",
