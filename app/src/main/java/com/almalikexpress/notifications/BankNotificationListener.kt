@@ -14,23 +14,32 @@ class BankNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         val extras = sbn?.notification?.extras ?: return
-        val parts = mutableListOf<String>()
-        listOf(
-            Notification.EXTRA_TITLE,
-            Notification.EXTRA_TEXT,
-            Notification.EXTRA_BIG_TEXT,
-            Notification.EXTRA_SUB_TEXT,
-            Notification.EXTRA_INFO_TEXT
-        ).forEach { key ->
-            extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-        }
-        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-            line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-        }
-
-        val message = parts.distinct().joinToString("\n")
         val packageName = sbn.packageName.orEmpty()
-        if (packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b") {
+        val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+        // MessagingStyle can contain conversation history. Process only the newest message;
+        // never concatenate older messages, which could create a false amount/reference pair.
+        val newestWhatsAppMessage = if (isWhatsApp) runCatching {
+            Notification.MessagingStyle.Message.getMessagesFromBundleArray(
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            ).lastOrNull()?.text?.toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() } else null
+        val parts = mutableListOf<String>()
+        if (!isWhatsApp) {
+            listOf(
+                Notification.EXTRA_TITLE,
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_INFO_TEXT
+            ).forEach { key ->
+                extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+        }
+        val message = newestWhatsAppMessage ?: parts.distinct().joinToString("\n")
+        if (isWhatsApp) {
             val parsed = WhatsAppTransferParser.parse(message) ?: return
             val note = buildString {
                 append("مصدر الرسالة: واتساب")
