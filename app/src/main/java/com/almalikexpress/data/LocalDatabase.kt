@@ -490,9 +490,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createdAt: Long,
         note: String,
         source: String = "محفظة شلن",
-        requiresReview: Boolean = false
+        requiresReview: Boolean = false,
+        direction: String = "وارد"
     ): Boolean {
-        require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
+        require(direction in setOf("وارد", "صادر") &&
+            amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
             source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
             "بيانات المبلغ أو العملة أو المصدر غير صالحة."
         }
@@ -522,8 +524,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val isBankWhatsAppPair =
                             (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) ||
                             (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي"))
-                        if (isBankWhatsAppPair &&
-                            existingDirection == "وارد" &&
+                        if (direction == "وارد" && isBankWhatsAppPair &&
+                            existingDirection == direction &&
                             withinMatchWindow &&
                             existingAmount == amount &&
                             existingCurrency == currency
@@ -567,7 +569,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
             val values = ContentValues().apply {
-                put("direction", "وارد")
+                put("direction", direction)
                 put("source", source)
                 put("person", person.ifBlank { "غير محدد" })
                 put("amount", amount)
