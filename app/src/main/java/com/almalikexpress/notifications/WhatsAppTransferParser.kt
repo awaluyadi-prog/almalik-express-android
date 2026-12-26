@@ -23,7 +23,7 @@ object WhatsAppTransferParser {
         ).any { text.contains(it, ignoreCase = true) }
         val incomingHint = listOf(
             "حوالة واردة", "تحويل وارد", "تم استلام", "استلمت", "أستلمت",
-            "استلام قيمة مشتريات", "تم ايداع", "تم إيداع", "ايداع مبلغ",
+            "تم ايداع", "تم إيداع", "ايداع مبلغ",
             "إيداع مبلغ", "تم تحويل مبلغ إليك", "تم تحويل مبلغ اليك",
             "received", "deposit received", "incoming transfer"
         ).any { text.contains(it, ignoreCase = true) }
