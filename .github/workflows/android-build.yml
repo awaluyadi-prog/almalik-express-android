@@ -76,7 +76,10 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-29;google_apis;x86_64" "system-images;android-30;google_apis;x86_64" "system-images;android-34;google_apis;x86_64"
+          echo "Installing only Android API ${{ matrix.api-level }} emulator image"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-${{ matrix.api-level }};google_apis;x86_64"
+          echo "Disk space after SDK installation:"
+          df -h /
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
