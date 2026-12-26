@@ -57,4 +57,37 @@ class WhatsAppTransferParserTest {
             WhatsAppTransferParser.parse("Received deposit 25 USD reference USD-1234")!!.currency
         )
     }
+
+    @Test
+    fun doesNotTreatFreeTextWordMinAsSenderName() {
+        val parsed = WhatsAppTransferParser.parse(
+            "تم استلام مبلغ 1000 ريال يمني من رصيد المحفظة، رقم المرجع: W-12345"
+        )
+
+        assertNotNull(parsed)
+        assertEquals("", parsed!!.sender)
+    }
+
+    @Test
+    fun readsSenderOnlyFromExplicitLabeledField() {
+        val parsed = WhatsAppTransferParser.parse(
+            "تم استلام مبلغ 1000 ريال يمني، المرسل: أحمد محمد، رقم المرجع: W-12345"
+        )
+
+        assertNotNull(parsed)
+        assertEquals("أحمد محمد", parsed!!.sender)
+    }
+
+    @Test
+    fun acceptsExplicitFromLabelButNotUnlabeledFromPhrase() {
+        val labeled = WhatsAppTransferParser.parse(
+            "Received deposit 25 USD, from: Ahmed Ali, reference USD-1234"
+        )
+        val unlabeled = WhatsAppTransferParser.parse(
+            "Received deposit 25 USD from wallet balance, reference USD-1234"
+        )
+
+        assertEquals("Ahmed Ali", labeled!!.sender)
+        assertEquals("", unlabeled!!.sender)
+    }
 }
