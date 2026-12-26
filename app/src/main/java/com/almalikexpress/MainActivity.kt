@@ -38,6 +38,7 @@ import com.almalikexpress.security.PinStore
 import com.almalikexpress.data.ClosureRecord
 import com.almalikexpress.data.LocalDatabase
 import com.almalikexpress.data.MoneyOperation
+import com.almalikexpress.data.UnparsedNotification
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -263,6 +264,10 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 @Composable
 private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var rows by remember { mutableStateOf(database.listOperations()) }
+    var inboxRows by remember { mutableStateOf(database.listUnparsedNotifications()) }
+    var prefillSource by remember { mutableStateOf("محفظة شلن") }
+    var prefillNote by remember { mutableStateOf("") }
+    var pendingInbox by remember { mutableStateOf<UnparsedNotification?>(null) }
     var page by remember { mutableStateOf("الرئيسية") }
     var add by remember { mutableStateOf(false) }
     var addDirection by remember { mutableStateOf("وارد") }
@@ -288,7 +293,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     BackHandler(enabled = true) {
         when {
             confirmExit -> confirmExit = false
-            add -> { add = false; editing = null }
+            add -> { add = false; editing = null; pendingInbox = null; prefillNote = "" }
             audit != null -> audit = null
             changePinDialog -> changePinDialog = false
             confirmBulkDelivery -> confirmBulkDelivery = false
@@ -300,7 +305,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
             else -> confirmExit = true
         }
     }
-    fun reload() { rows = database.listOperations(); refresh++ }
+    fun reload() { rows = database.listOperations(); inboxRows = database.listUnparsedNotifications(); refresh++ }
     LaunchedEffect(externalRefresh, page) { reload() }
     fun changeStatus(id: Long, status: String) {
         val changed = database.updateStatus(id, status)
@@ -345,7 +350,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
         Scaffold(floatingActionButton = {
             if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                 if (!todayClosed && !monthClosed) FloatingActionButton(onClick = {
-                    editing = null; addDirection = if (page == "الصادر") "صادر" else "وارد"; add = true
+                    editing = null; pendingInbox = null; prefillNote = ""; prefillSource = "محفظة شلن"; addDirection = if (page == "الصادر") "صادر" else "وارد"; add = true
                 }) { Text("+", fontSize = 26.sp) }
             }
         }) { padding ->
@@ -402,11 +407,11 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. أكمل الاسم والمرجع وصحح التاريخ الناقص ثم اعتمد البيانات. إذا كان المرجع مكرراً، تحقق من العملية واختر مكرر ملغي عند التأكد. الحوالات التابعة لفترة مقفلة تبقى للمراجعة.")
-                                Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text("عمليات تحتاج مراجعة: ${visible.size}  •  إشعارات لم يكتمل تحليلها: ${inboxRows.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    if (visible.isEmpty()) item { Text("لا توجد حوالات تحتاج إلى مراجعة حالياً.") }
+                    if (visible.isEmpty() && inboxRows.isEmpty()) item { Text("لا توجد حوالات أو إشعارات تحتاج إلى مراجعة حالياً.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
                             { },
@@ -414,6 +419,39 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
                             false, {}, { audit = op })
+                    }
+                    if (inboxRows.isNotEmpty()) {
+                        item { Text("إشعارات مالية لم يكتمل تحليلها", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                        items(inboxRows, key = { "inbox-${it.id}" }) { alert ->
+                            Card {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(alert.source, fontWeight = FontWeight.Bold)
+                                    if (alert.conversationKey.isNotBlank()) Text("المحادثة: ${alert.conversationKey}", fontSize = 12.sp)
+                                    if (alert.senderKey.isNotBlank()) Text("مرسل الرسالة: ${alert.senderKey}", fontSize = 12.sp)
+                                    Text(alert.reason, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                    Text(alert.rawText, fontSize = 12.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = {
+                                            editing = null
+                                            pendingInbox = alert
+                                            prefillSource = alert.source
+                                            prefillNote = buildString {
+                                                append("إشعار أصلي يحتاج استكمال البيانات:\n")
+                                                if (alert.conversationKey.isNotBlank()) append("المحادثة: ").append(alert.conversationKey).append("\n")
+                                                if (alert.senderKey.isNotBlank()) append("مرسل الرسالة: ").append(alert.senderKey).append("\n")
+                                                append(alert.rawText)
+                                            }
+                                            addDirection = ""
+                                            add = true
+                                        }) { Text("إضافة كعملية يدوية") }
+                                        TextButton(onClick = {
+                                            database.deleteUnparsedNotification(alert.id)
+                                            reload()
+                                        }) { Text("إغلاق بعد المراجعة") }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
@@ -553,13 +591,46 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
             onDismiss = { changePinDialog = false },
             onSaved = { changePinDialog = false; message = "تم تغيير رمز الحماية." }
         )
-        if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
-            onDismiss = { add = false; editing = null },
+        if (add) AddOperationDialog(
+            initial = editing,
+            defaultDirection = addDirection,
+            defaultSource = prefillSource,
+            initialNote = prefillNote,
+            initialCreatedAt = pendingInbox?.receivedAt,
+            initialKey = pendingInbox?.id,
+            defaultCurrency = if (pendingInbox != null) "" else "YER",
+            lockSource = pendingInbox != null,
+            onDismiss = { add = false; editing = null; pendingInbox = null; prefillNote = "" },
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
-                    runCatching { database.addOperation(d, src, person, amount, currency, ref, if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note) }
-                        .onSuccess { message = if (ref.isBlank()) "تم حفظ العملية في قسم المراجعة؛ استكمل رقم المرجع لاعتمادها." else "تم حفظ العملية." }
-                        .onFailure { message = it.message ?: "تعذر حفظ العملية." }
+                    runCatching {
+                        val unresolved = pendingInbox
+                        if (unresolved != null) {
+                            database.addIncomingNotification(
+                                person = person,
+                                amount = amount,
+                                currency = currency,
+                                reference = ref,
+                                createdAt = createdAt,
+                                note = note,
+                                source = src,
+                                requiresReview = true,
+                                direction = d,
+                                notificationFingerprint = unresolved.fingerprint
+                            )
+                        } else {
+                            database.addOperation(d, src, person, amount, currency, ref,
+                                if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note)
+                            true
+                        }
+                    }.onSuccess { inserted ->
+                        pendingInbox = null
+                        prefillNote = ""
+                        message = when {
+                            !inserted -> "تم ربط الإشعار بسجل موجود أو منع تكراره دون إنشاء حوالة ثانية."
+                            else -> "تم حفظ العملية في المراجعة؛ تحقق من التاريخ والبيانات قبل اعتمادها."
+                        }
+                    }.onFailure { message = it.message ?: "تعذر حفظ العملية." }
                 } else {
                     val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
                     message = when {
@@ -795,21 +866,29 @@ private fun AuditDialog(
 private fun AddOperationDialog(
     initial: MoneyOperation?,
     defaultDirection: String = "وارد",
+    defaultSource: String = "محفظة شلن",
+    defaultCurrency: String = "YER",
+    initialNote: String = "",
+    initialCreatedAt: Long? = null,
+    initialKey: Long? = null,
+    lockSource: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String, String, String, Double, String, String, String, Long) -> Unit
 ) {
-    var direction by remember(initial?.id, defaultDirection) { mutableStateOf(initial?.direction ?: defaultDirection) }
-    var source by remember(initial?.id) { mutableStateOf(initial?.source ?: "محفظة شلن") }
-    var person by remember(initial?.id) { mutableStateOf(initial?.person ?: "") }
-    var amount by remember(initial?.id) { mutableStateOf(initial?.amount?.toString() ?: "") }
-    var currency by remember(initial?.id) { mutableStateOf(initial?.currency ?: "YER") }
-    var reference by remember(initial?.id) { mutableStateOf(initial?.reference ?: "") }
-    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
-    var operationDate by remember(initial?.id) {
-        mutableStateOf(initial?.createdAt?.let { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it)) } ?: "")
+    var direction by remember(initial?.id, initialKey, defaultDirection) { mutableStateOf(initial?.direction ?: defaultDirection) }
+    var source by remember(initial?.id, initialKey, defaultSource) { mutableStateOf(initial?.source ?: defaultSource) }
+    var person by remember(initial?.id, initialKey) { mutableStateOf(initial?.person ?: "") }
+    var amount by remember(initial?.id, initialKey) { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var currency by remember(initial?.id, initialKey, defaultCurrency) { mutableStateOf(initial?.currency ?: defaultCurrency) }
+    var reference by remember(initial?.id, initialKey) { mutableStateOf(initial?.reference ?: "") }
+    var note by remember(initial?.id, initialKey, initialNote) { mutableStateOf(initial?.note ?: initialNote) }
+    var operationDate by remember(initial?.id, initialKey, initialCreatedAt) {
+        mutableStateOf((initial?.createdAt ?: initialCreatedAt)?.let {
+            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it))
+        } ?: "")
     }
     var error by remember { mutableStateOf("") }
-    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")
+    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب")
     val currencies = listOf("YER", "SAR", "USD")
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -828,7 +907,7 @@ private fun AddOperationDialog(
                     sources.chunked(2).forEach { group ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             group.forEach { s ->
-                                FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 11.sp) })
+                                FilterChip(selected = source == s, onClick = { if (!lockSource) source = s }, enabled = !lockSource, label = { Text(s, fontSize = 11.sp) })
                             }
                         }
                     }
@@ -839,21 +918,23 @@ private fun AddOperationDialog(
                     currencies.forEach { c -> FilterChip(selected = currency == c, onClick = { currency = c }, label = { Text(c) }) }
                 }
                 OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع (مطلوب لاعتماد العملية)") }, singleLine = true)
-                if (initial != null) OutlinedTextField(value = operationDate, onValueChange = { operationDate = it }, label = { Text("تاريخ العملية (yyyy/MM/dd HH:mm)") }, singleLine = true)
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
+                if (initial != null || initialCreatedAt != null) OutlinedTextField(value = operationDate, onValueChange = { operationDate = it }, label = { Text("تاريخ العملية (yyyy/MM/dd HH:mm)") }, singleLine = true)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, minLines = 2)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val parsed = amount.trim().replace(",", "").toDoubleOrNull()
-                val parsedDate = if (initial == null) System.currentTimeMillis() else runCatching {
+                val parsedDate = if (initial == null && initialCreatedAt == null) System.currentTimeMillis() else runCatching {
                     val value = operationDate.trim()
                     val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).apply { isLenient = false }
                     val position = java.text.ParsePosition(0)
                     formatter.parse(value, position)?.takeIf { position.index == value.length }?.time
                 }.getOrNull()
                 when {
+                    direction !in setOf("وارد", "صادر") -> error = "حدد أولاً هل العملية وارد أم صادر."
+                    currency !in setOf("YER", "SAR", "USD") -> error = "حدد العملة الصحيحة للعملية."
                     person.isBlank() -> error = "أدخل اسم المرسل أو المستفيد."
                     parsed == null || parsed <= 0.0 -> error = "أدخل مبلغاً صحيحاً أكبر من صفر."
                     parsedDate == null -> error = "أدخل تاريخاً صحيحاً بالصيغة yyyy/MM/dd HH:mm."

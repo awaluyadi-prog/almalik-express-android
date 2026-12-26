@@ -45,4 +45,7 @@ class SharqNotificationParserTest {
     @Test fun rejectsUnrelatedNotification() {
         assertNull(SharqNotificationParser.parse("تم استلام رسالة جديدة"))
     }
+    @Test fun refusesToTreatAnExplicitDebitAsAnIncomingTransfer() {
+        assertNull(SharqNotificationParser.parse(sample + "\nتم خصم مبلغ 200 ريال سعودي"))
+    }
 }

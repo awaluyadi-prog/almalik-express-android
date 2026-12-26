@@ -54,4 +54,7 @@ class KuraimiNotificationParserTest {
     @Test fun rejectsUnrelatedNotifications() {
         assertNull(KuraimiNotificationParser.parse("تم استلام رسالة جديدة"))
     }
+    @Test fun refusesToTreatAnExplicitPurchaseAsAnIncomingTransfer() {
+        assertNull(KuraimiNotificationParser.parse(sample + "\nتمت عملية دفع مبلغ 25000 ريال يمني"))
+    }
 }

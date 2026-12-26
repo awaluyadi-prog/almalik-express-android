@@ -329,7 +329,277 @@ class LocalDatabaseInstrumentedTest {
         assertFalse(legacyFile.exists())
         assertEquals(1, migrated.listOperations().size)
         assertEquals("MIGRATION-001", migrated.listOperations().single().reference)
+        assertTrue(migrated.saveUnparsedNotification(
+            "واتساب", "جزء اختبار بعد الترحيل", System.currentTimeMillis(),
+            "migration-whatsapp-fragment", "اختبار أعمدة سياق المحادثة",
+            "محادثة الترحيل", "مرسل الترحيل"
+        ))
+        val migratedFragment = migrated.listUnparsedNotifications().single()
+        assertEquals("محادثة الترحيل", migratedFragment.conversationKey)
+        assertEquals("مرسل الترحيل", migratedFragment.senderKey)
         migrated.close()
+    }
+
+    @Test
+    fun identicalNotificationReplayFromSameSourceIsIdempotent() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        val args = mapOf(
+            "person" to "مرسل العملية",
+            "amount" to 1200.0,
+            "currency" to "YER",
+            "reference" to "REPLAY-001",
+            "createdAt" to now,
+            "note" to "إشعار تجريبي",
+            "source" to "بنك الشرق اليمني",
+            "notificationFingerprint" to "same-source-event-001"
+        )
+        assertTrue(database.addIncomingNotification(
+            person = args.getValue("person") as String,
+            amount = args.getValue("amount") as Double,
+            currency = args.getValue("currency") as String,
+            reference = args.getValue("reference") as String,
+            createdAt = args.getValue("createdAt") as Long,
+            note = args.getValue("note") as String,
+            source = args.getValue("source") as String,
+            notificationFingerprint = args.getValue("notificationFingerprint") as String
+        ))
+        assertFalse(database.addIncomingNotification(
+            person = "مرسل العملية", amount = 1200.0, currency = "YER",
+            reference = "REPLAY-001", createdAt = now, note = "إعادة وصول الإشعار",
+            source = "بنك الشرق اليمني", notificationFingerprint = "same-source-event-001"
+        ))
+        assertEquals(1, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
+    fun sameSourceReformattedNotificationWithStrongSameIdentityIsNotDuplicated() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "وليد أحمد عبده محمد", 1500.0, "YER", "SAME-SOURCE-REFORMAT-001", now,
+            "نص الإشعار الأول", "بنك الشرق اليمني", notificationFingerprint = "reformatted-first"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "وليد احمد عبده محمد", 1500.0, "YER", "SAME-SOURCE-REFORMAT-001", now + 300_000,
+            "نص الإشعار بعد إعادة الصياغة", "بنك الشرق اليمني", notificationFingerprint = "reformatted-second"
+        ))
+        assertEquals(1, database.listOperations().size)
+        assertTrue(database.listOperations().single().note.contains("إعادة وصول إشعار العملية نفسها"))
+        database.close()
+    }
+
+    @Test
+    fun sameSourceReferenceWithDifferentNotificationFingerprintIsHeldForReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل أول", 1200.0, "YER", "REPLAY-002", now,
+            "الإشعار الأول", "بنك الشرق اليمني", notificationFingerprint = "same-source-event-002a"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل ثان", 1200.0, "YER", "REPLAY-002", now + 1000,
+            "إشعار مختلف بنفس المرجع", "بنك الشرق اليمني", notificationFingerprint = "same-source-event-002b"
+        ))
+        val rows = database.listOperations()
+        assertEquals(2, rows.size)
+        assertTrue(rows.first { it.source == "بنك الشرق اليمني" && it.note.contains("إشعار مختلف") }
+            .status == "يحتاج مراجعة")
+        database.close()
+    }
+
+    @Test
+    fun sameDirectionBankAndWhatsAppReferenceLinksOnce() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "المرسل", 2500.0, "YER", "LINK-DIRECTION-001", now,
+            "إشعار البنك", "بنك الشرق اليمني", notificationFingerprint = "bank-link-001"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "المرسل", 2500.0, "YER", "LINK-DIRECTION-001", now,
+            "رسالة واتساب", "واتساب", notificationFingerprint = "wa-link-001"
+        ))
+        assertEquals(1, database.listOperations().size)
+        assertTrue(database.listOperations().single().note.contains("واتساب"))
+        database.close()
+    }
+
+    @Test
+    fun bankAndWhatsAppReferenceWithDifferentPartyIsHeldForReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل أول", 2800.0, "YER", "PARTY-CONFLICT-001", now,
+            "إشعار البنك", "بنك الشرق اليمني", notificationFingerprint = "party-bank-001"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل مختلف", 2800.0, "YER", "PARTY-CONFLICT-001", now,
+            "رسالة واتساب", "واتساب", notificationFingerprint = "party-wa-001"
+        ))
+        val rows = database.listOperations()
+        assertEquals(2, rows.size)
+        assertTrue(rows.any { it.source == "واتساب" && it.status == "يحتاج مراجعة" })
+        database.close()
+    }
+
+    @Test
+    fun oppositeDirectionsAreNeverMergedEvenWhenReferenceAndAmountMatch() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "الطرف الآخر", 3000.0, "YER", "OPPOSITE-DIRECTION-001", now,
+            "إشعار إيداع", "بنك الشرق اليمني", direction = "وارد",
+            notificationFingerprint = "incoming-opposite-001"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "التاجر", 3000.0, "YER", "OPPOSITE-DIRECTION-001", now,
+            "إشعار مشتريات", "واتساب", direction = "صادر",
+            notificationFingerprint = "outgoing-opposite-001"
+        ))
+        val rows = database.listOperations()
+        assertEquals(2, rows.size)
+        assertEquals(setOf("وارد", "صادر"), rows.map { it.direction }.toSet())
+        assertTrue(rows.any { it.direction == "صادر" && it.status == "يحتاج مراجعة" })
+        database.close()
+    }
+
+    @Test
+    fun fuzzyMatchingNeverCrossesOperationDirections() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "وليد أحمد عبده محمد", 5000.0, "YER", "FUZZY-IN-001", now,
+            "إشعار إيداع", "بنك الشرق اليمني", direction = "وارد",
+            notificationFingerprint = "fuzzy-in-001"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "وليد أحمد عبده محمد", 5000.0, "YER", "FUZZY-OUT-001", now + 1000,
+            "رسالة مشتريات", "واتساب", direction = "صادر",
+            allowFuzzyCrossSourceMatch = true,
+            notificationFingerprint = "fuzzy-out-001"
+        ))
+        assertEquals(2, database.listOperations().size)
+        assertTrue(database.listOperations().any { it.direction == "صادر" })
+        database.close()
+    }
+
+    @Test
+    fun twoDifferentBankSourcesAreNeverMergedByReferenceAndAmountAlone() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "المرسل نفسه", 4200.0, "YER", "BANK-TO-BANK-001", now,
+            "إشعار بنك الشرق", "بنك الشرق اليمني", notificationFingerprint = "bank-sharq-001"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "المرسل نفسه", 4200.0, "YER", "BANK-TO-BANK-001", now,
+            "إشعار الكريمي", "بنك الكريمي", notificationFingerprint = "bank-kuraimi-001"
+        ))
+        val rows = database.listOperations()
+        assertEquals(2, rows.size)
+        assertTrue(rows.any { it.source == "بنك الكريمي" && it.status == "يحتاج مراجعة" })
+        database.close()
+    }
+
+    @Test
+    fun unclassifiedFinancialAlertsAreStoredOnceAndCanBeClearedAfterReview() {
+        val database = LocalDatabase(context)
+        val raw = "بنك الكريمي إشعار دفع غير مكتمل"
+        assertTrue(database.saveUnparsedNotification(
+            "بنك الكريمي", raw, System.currentTimeMillis(),
+            "unparsed-financial-001", "صيغة غير معروفة"
+        ))
+        assertFalse(database.saveUnparsedNotification(
+            "بنك الكريمي", raw, System.currentTimeMillis(),
+            "unparsed-financial-001", "إعادة وصول الإشعار"
+        ))
+        val saved = database.listUnparsedNotifications().single()
+        assertEquals("بنك الكريمي", saved.source)
+        assertEquals(raw, saved.rawText)
+        assertTrue(database.deleteUnparsedNotification(saved.id))
+        assertTrue(database.listUnparsedNotifications().isEmpty())
+        database.close()
+    }
+
+    @Test
+    fun partialWhatsAppAlertWithoutSharedReferenceIsKeptForReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.saveUnparsedNotification(
+            "واتساب", "تم إيداع مبلغ 500 ريال يمني", now,
+            "wa-partial-001", "رسالة مجزأة"
+        ))
+        assertEquals(0, database.deleteRelatedUnparsedNotifications(
+            "واتساب",
+            "تم إيداع مبلغ 500 ريال يمني من: وليد رقم المرجع 12345",
+            now + 20_000
+        ))
+        assertEquals(1, database.listUnparsedNotifications().size)
+        database.close()
+    }
+
+    @Test
+    fun partialWhatsAppAlertWithSameReferenceCanBeCleared() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.saveUnparsedNotification(
+            "واتساب", "تم إيداع مبلغ 500 ريال يمني رقم المرجع ١٢٣٤٥", now,
+            "wa-partial-ref-001", "رسالة مجزأة"
+        ))
+        assertEquals(1, database.deleteRelatedUnparsedNotifications(
+            "واتساب",
+            "تم إيداع مبلغ 500 ريال يمني من: وليد رقم المرجع 12345",
+            now + 20_000
+        ))
+        assertTrue(database.listUnparsedNotifications().isEmpty())
+        database.close()
+    }
+
+    @Test
+    fun successfullyParsedNotificationClearsItsMatchingUnparsedInboxEntry() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.saveUnparsedNotification(
+            "بنك الشرق اليمني", "إشعار شرق يحتاج مراجعة", now,
+            "promote-inbox-001", "لم يكن معروفاً قبل تحديث المحلل"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 1900.0, "YER", "PROMOTE-001", now,
+            "تم التعرف على الإشعار بعد تحديث المحلل", "بنك الشرق اليمني",
+            notificationFingerprint = "promote-inbox-001"
+        ))
+        assertFalse(database.saveUnparsedNotification(
+            "بنك الشرق اليمني", "إشعار شرق يحتاج مراجعة", now,
+            "promote-inbox-001", "إعادة محاولة حفظ بعد التصنيف"
+        ))
+        assertTrue(database.listUnparsedNotifications().isEmpty())
+        assertEquals(1, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
+    fun recentWhatsAppFragmentsAreScopedToSameChatSenderAndNinetySecondWindow() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.saveUnparsedNotification(
+            "واتساب", "تم إيداع مبلغ 500 ريال يمني", now,
+            "wa-frag-same-001", "جزء أول", "محادثة أ", "مرسل أ"
+        ))
+        assertTrue(database.saveUnparsedNotification(
+            "واتساب", "رقم المرجع 12345", now + 20_000,
+            "wa-frag-other-sender", "جزء آخر", "محادثة أ", "مرسل ب"
+        ))
+        assertTrue(database.saveUnparsedNotification(
+            "واتساب", "رسالة قديمة", now - 120_000,
+            "wa-frag-old", "قديم", "محادثة أ", "مرسل أ"
+        ))
+        val recent = database.listRecentWhatsAppFragments("محادثة أ", "مرسل أ", now + 30_000)
+        assertEquals(1, recent.size)
+        assertEquals("wa-frag-same-001", recent.single().fingerprint)
+        database.deleteUnparsedNotifications(recent.map { it.id })
+        database.close()
     }
 
     private fun clearTestDatabaseAndKey() {

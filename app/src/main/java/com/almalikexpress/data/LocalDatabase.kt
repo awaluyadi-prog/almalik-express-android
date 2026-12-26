@@ -6,6 +6,13 @@ import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SQLiteOpenHelper
 import com.almalikexpress.security.SecureDatabaseKey
 import java.io.File
+import java.text.Normalizer
+
+data class UnparsedNotification(
+    val id: Long, val source: String, val rawText: String,
+    val receivedAt: Long, val fingerprint: String, val reason: String,
+    val conversationKey: String = "", val senderKey: String = ""
+)
 
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
@@ -33,7 +40,7 @@ data class ClosureRecord(
     val duplicateCount: Int, val closedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 6) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 9) {
     private val database: SQLiteDatabase
 
     init {
@@ -204,6 +211,37 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createEditAuditTable(db)
         createDailyClosuresTable(db)
         createMonthlyClosuresTable(db)
+        createNotificationEventTable(db)
+        createNotificationInboxTable(db)
+    }
+
+    private fun createNotificationInboxTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS notification_inbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source TEXT NOT NULL,
+                raw_text TEXT NOT NULL,
+                received_at INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                conversation_key TEXT NOT NULL DEFAULT '',
+                sender_key TEXT NOT NULL DEFAULT '',
+                UNIQUE(source, fingerprint)
+            )
+        """.trimIndent())
+    }
+
+    private fun createNotificationEventTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS notification_events (
+                source TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                operation_id INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(source, fingerprint),
+                FOREIGN KEY(operation_id) REFERENCES operations(id)
+            )
+        """.trimIndent())
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -272,6 +310,12 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
         if (oldVersion < 5) createDailyClosuresTable(db)
         if (oldVersion < 6) createMonthlyClosuresTable(db)
+        if (oldVersion < 7) createNotificationEventTable(db)
+        if (oldVersion < 8) createNotificationInboxTable(db)
+        else if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE notification_inbox ADD COLUMN conversation_key TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE notification_inbox ADD COLUMN sender_key TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     private fun dayBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
@@ -446,7 +490,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     private fun validOperationFields(direction: String, source: String, person: String, amount: Double, currency: String): Boolean =
         direction in setOf("وارد", "صادر") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
             person.isNotBlank() && amount.isFinite() && amount > 0.0 &&
             currency in setOf("YER", "SAR", "USD")
 
@@ -478,8 +522,18 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
 
     /**
-     * Stores every parsed incoming notification locally. Repeated source/reference values
-     * are retained in review so the operator can resolve them as corrected data or duplicates.
+     * Shared identity normalization for cautious same-source and bank-to-WhatsApp matching.
+     */
+    private fun normalizeTransferIdentity(value: String): String =
+        Normalizer.normalize(value.lowercase(java.util.Locale.ROOT), Normalizer.Form.NFD)
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ى', 'ي')
+            .replace(Regex("\\p{M}+"), "")
+            .filter { it.isLetterOrDigit() }
+
+    /**
+     * Stores a parsed financial notification. Direction is explicit and participates in
+     * every duplicate/matching decision; incoming and outgoing records are never merged.
      */
     fun addIncomingNotification(
         person: String,
@@ -489,34 +543,188 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createdAt: Long,
         note: String,
         source: String = "محفظة شلن",
-        requiresReview: Boolean = false
+        requiresReview: Boolean = false,
+        allowFuzzyCrossSourceMatch: Boolean = false,
+        direction: String = "وارد",
+        notificationFingerprint: String = ""
     ): Boolean {
-        require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
-            "بيانات المبلغ أو العملة أو المصدر غير صالحة."
+        require(direction in setOf("وارد", "صادر") &&
+            amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب")) {
+            "بيانات المبلغ أو العملة أو المصدر أو اتجاه العملية غير صالحة."
         }
         val db = database
         db.beginTransaction()
         try {
-            var duplicateReference = false
-            if (reference.isNotBlank()) {
-                db.query("operations", arrayOf("id"), "source=? AND reference=?",
-                    arrayOf(source, reference), null, null, null).use {
-                    duplicateReference = it.moveToFirst()
+            fun recordEvent(operationId: Long) {
+                if (notificationFingerprint.isNotBlank()) {
+                    db.insertWithOnConflict("notification_events", null, ContentValues().apply {
+                        put("source", source)
+                        put("fingerprint", notificationFingerprint)
+                        put("operation_id", operationId)
+                        put("created_at", System.currentTimeMillis())
+                    }, SQLiteDatabase.CONFLICT_IGNORE)
+                    db.delete("notification_inbox", "source=? AND fingerprint=?",
+                        arrayOf(source, notificationFingerprint))
                 }
             }
-            // Never mutate a closed snapshot: retain late notifications for review instead.
+            if (notificationFingerprint.isNotBlank()) {
+                db.query("notification_events", arrayOf("operation_id"), "source=? AND fingerprint=?",
+                    arrayOf(source, notificationFingerprint), null, null, null).use {
+                    if (it.moveToFirst()) {
+                        db.delete("notification_inbox", "source=? AND fingerprint=?",
+                            arrayOf(source, notificationFingerprint))
+                        db.setTransactionSuccessful()
+                        return false
+                    }
+                }
+            }
+
+            var duplicateReference = false
+            var crossSourceReferenceConflict = false
+            if (reference.isNotBlank()) {
+                val sameSourceRows = mutableListOf<MoneyOperation>()
+                db.query(
+                    "operations",
+                    arrayOf("id", "direction", "source", "person", "amount", "currency", "reference", "created_at", "status", "note", "delivered_at"),
+                    "source=? AND reference=?",
+                    arrayOf(source, reference), null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        duplicateReference = true
+                        sameSourceRows += MoneyOperation(
+                            cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("direction")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("source")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("person")),
+                            cursor.getDouble(cursor.getColumnIndexOrThrow("amount")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("currency")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("reference")),
+                            cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("status")),
+                            cursor.getString(cursor.getColumnIndexOrThrow("note")),
+                            if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null
+                            else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
+                        )
+                    }
+                }
+                val sameSourceCandidates = sameSourceRows.filter { existing ->
+                    existing.status != "مكرر ملغي" &&
+                        existing.direction == direction &&
+                        existing.currency == currency &&
+                        kotlin.math.abs(existing.amount - amount) < 0.000001 &&
+                        person.isNotBlank() &&
+                        normalizeTransferIdentity(existing.person) == normalizeTransferIdentity(person)
+                }
+                if (sameSourceCandidates.size == 1 && sameSourceRows.size == 1) {
+                    val existing = sameSourceCandidates.single()
+                    val repeatNote = "تم تجاهل إعادة وصول إشعار العملية نفسها من المصدر ذاته."
+                    if (!existing.note.contains(repeatNote)) {
+                        db.update("operations", ContentValues().apply {
+                            put("note", listOf(existing.note, repeatNote).filter { it.isNotBlank() }.joinToString(" • "))
+                        }, "id=?", arrayOf(existing.id.toString()))
+                    }
+                    recordEvent(existing.id)
+                    db.setTransactionSuccessful()
+                    return false
+                }
+
+                val exactMatches = mutableListOf<Pair<Long, String>>()
+                db.query(
+                    "operations",
+                    arrayOf("id", "source", "person", "note", "amount", "currency", "direction"),
+                    "reference=? AND source<>? AND status<>?",
+                    arrayOf(reference, source, "مكرر ملغي"), null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val existingSource = cursor.getString(cursor.getColumnIndexOrThrow("source"))
+                        val isBankWhatsAppPair = (source == "واتساب") != (existingSource == "واتساب")
+                        val existingPerson = cursor.getString(cursor.getColumnIndexOrThrow("person")).orEmpty()
+                        val samePerson = person.isNotBlank() && existingPerson.isNotBlank() &&
+                            normalizeTransferIdentity(existingPerson) == normalizeTransferIdentity(person)
+                        val sameDirection = cursor.getString(cursor.getColumnIndexOrThrow("direction")) == direction
+                        val sameAmountCurrency =
+                            cursor.getString(cursor.getColumnIndexOrThrow("currency")) == currency &&
+                            kotlin.math.abs(cursor.getDouble(cursor.getColumnIndexOrThrow("amount")) - amount) < 0.000001
+                        if (isBankWhatsAppPair && sameDirection && sameAmountCurrency && samePerson) {
+                            exactMatches += cursor.getLong(cursor.getColumnIndexOrThrow("id")) to
+                                cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                        } else {
+                            crossSourceReferenceConflict = true
+                        }
+                    }
+                }
+                if (exactMatches.size == 1 && !crossSourceReferenceConflict) {
+                    val (existingId, existingNote) = exactMatches.single()
+                    val sourceNote = "ورد الإشعار نفسه أيضاً عبر: $source."
+                    if (!existingNote.contains(sourceNote)) {
+                        db.update("operations", ContentValues().apply {
+                            put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                        }, "id=?", arrayOf(existingId.toString()))
+                    }
+                    recordEvent(existingId)
+                    db.setTransactionSuccessful()
+                    return false
+                }
+                if (exactMatches.size > 1) crossSourceReferenceConflict = true
+            }
+            var possibleCrossSourceCandidate = false
+            if (!duplicateReference && !crossSourceReferenceConflict &&
+                allowFuzzyCrossSourceMatch && person.isNotBlank()) {
+                val candidates = mutableListOf<Pair<Long, String>>()
+                var nearbyCandidateCount = 0
+                db.query(
+                    "operations",
+                    arrayOf("id", "source", "person", "created_at", "note"),
+                    "direction=? AND source<>? AND currency=? AND ABS(amount-?)<0.000001 AND status<>?",
+                    arrayOf(direction, source, currency, amount.toString(), "مكرر ملغي"),
+                    null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val existingPerson = cursor.getString(cursor.getColumnIndexOrThrow("person")).orEmpty()
+                        val existingTime = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
+                        if (kotlin.math.abs(existingTime - createdAt) <= 120_000L) {
+                            nearbyCandidateCount++
+                            val existingSource = cursor.getString(cursor.getColumnIndexOrThrow("source"))
+                            val isBankWhatsAppPair = (source == "واتساب") != (existingSource == "واتساب")
+                            if (isBankWhatsAppPair &&
+                                normalizeTransferIdentity(existingPerson) == normalizeTransferIdentity(person)) {
+                                candidates += cursor.getLong(cursor.getColumnIndexOrThrow("id")) to
+                                    cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                            }
+                        }
+                    }
+                }
+                if (candidates.size == 1 && nearbyCandidateCount == 1) {
+                    val (existingId, existingNote) = candidates.single()
+                    val sourceNote = "تمت مطابقة إشعار $source مع عملية من مصدر آخر بالاتجاه والمرسل والمبلغ والعملة والوقت؛ لم تُنشأ عملية ثانية."
+                    if (!existingNote.contains(sourceNote)) {
+                        db.update("operations", ContentValues().apply {
+                            put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                        }, "id=?", arrayOf(existingId.toString()))
+                    }
+                    recordEvent(existingId)
+                    db.setTransactionSuccessful()
+                    return false
+                } else if (nearbyCandidateCount > 0) {
+                    possibleCrossSourceCandidate = true
+                }
+            }
+
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() ||
+                closedPeriod || duplicateReference || crossSourceReferenceConflict || possibleCrossSourceCandidate
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
-                if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
+                if (crossSourceReferenceConflict) add("ظهر رقم المرجع من مصدر آخر دون تطابق آمن بين قناة البنك وواتساب أو مع اختلاف الاتجاه أو المبلغ أو العملة؛ لم يتم الدمج ويلزم التحقق اليدوي.")
+                if (possibleCrossSourceCandidate) add("يوجد إشعار من مصدر آخر قريب في الوقت وبنفس المبلغ والعملة؛ لم يتم الدمج تلقائياً لوجود تطابق محتمل أو ملتبس.")
+                if (closedPeriod) add("إشعار مالي لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
             val values = ContentValues().apply {
-                put("direction", "وارد")
+                put("direction", direction)
                 put("source", source)
                 put("person", person.ifBlank { "غير محدد" })
                 put("amount", amount)
@@ -526,13 +734,142 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 put("status", if (needsReview) "يحتاج مراجعة" else "بانتظار التسليم")
                 put("note", reviewNote)
             }
-            db.insertOrThrow("operations", null, values)
+            val operationId = db.insertOrThrow("operations", null, values)
+            recordEvent(operationId)
             db.setTransactionSuccessful()
             return true
         } finally {
             db.endTransaction()
         }
     }
+
+    fun saveUnparsedNotification(
+        source: String,
+        rawText: String,
+        receivedAt: Long,
+        fingerprint: String,
+        reason: String,
+        conversationKey: String = "",
+        senderKey: String = ""
+    ): Boolean {
+        require(source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
+            rawText.isNotBlank() && fingerprint.isNotBlank()) {
+            "بيانات الإشعار غير المكتمل غير صالحة."
+        }
+        database.query(
+            "notification_events", arrayOf("operation_id"), "source=? AND fingerprint=?",
+            arrayOf(source, fingerprint), null, null, null
+        ).use {
+            if (it.moveToFirst()) return false
+        }
+        val inserted = database.insertWithOnConflict("notification_inbox", null, ContentValues().apply {
+            put("source", source)
+            put("raw_text", rawText)
+            put("received_at", receivedAt)
+            put("fingerprint", fingerprint)
+            put("reason", reason)
+            put("conversation_key", conversationKey)
+            put("sender_key", senderKey)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+        return inserted != -1L
+    }
+
+    fun listUnparsedNotifications(): List<UnparsedNotification> {
+        val result = mutableListOf<UnparsedNotification>()
+        database.query("notification_inbox", null, null, null, null, null, "received_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) result += UnparsedNotification(
+                c.getLong(c.getColumnIndexOrThrow("id")),
+                c.getString(c.getColumnIndexOrThrow("source")),
+                c.getString(c.getColumnIndexOrThrow("raw_text")),
+                c.getLong(c.getColumnIndexOrThrow("received_at")),
+                c.getString(c.getColumnIndexOrThrow("fingerprint")),
+                c.getString(c.getColumnIndexOrThrow("reason")),
+                c.getString(c.getColumnIndexOrThrow("conversation_key")),
+                c.getString(c.getColumnIndexOrThrow("sender_key"))
+            )
+        }
+        return result
+    }
+
+    fun listRecentWhatsAppFragments(
+        conversationKey: String,
+        senderKey: String,
+        receivedAt: Long
+    ): List<UnparsedNotification> {
+        if (conversationKey.isBlank() || senderKey.isBlank()) return emptyList()
+        val result = mutableListOf<UnparsedNotification>()
+        database.query(
+            "notification_inbox", null,
+            "source=? AND conversation_key=? AND sender_key=? AND received_at BETWEEN ? AND ?",
+            arrayOf("واتساب", conversationKey, senderKey,
+                (receivedAt - 90_000L).toString(), receivedAt.toString()),
+            null, null, "received_at DESC, id DESC", "3"
+        ).use { c ->
+            while (c.moveToNext()) result += UnparsedNotification(
+                c.getLong(c.getColumnIndexOrThrow("id")),
+                c.getString(c.getColumnIndexOrThrow("source")),
+                c.getString(c.getColumnIndexOrThrow("raw_text")),
+                c.getLong(c.getColumnIndexOrThrow("received_at")),
+                c.getString(c.getColumnIndexOrThrow("fingerprint")),
+                c.getString(c.getColumnIndexOrThrow("reason")),
+                c.getString(c.getColumnIndexOrThrow("conversation_key")),
+                c.getString(c.getColumnIndexOrThrow("sender_key"))
+            )
+        }
+        return result.sortedBy { it.receivedAt }
+    }
+
+    fun deleteUnparsedNotifications(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val placeholders = ids.joinToString(",") { "?" }
+        return database.delete(
+            "notification_inbox",
+            "id IN ($placeholders)",
+            ids.map { it.toString() }.toTypedArray()
+        )
+    }
+
+    fun deleteRelatedUnparsedNotifications(source: String, completeText: String, receivedAt: Long): Int {
+        // A shared reference is the only safe automatic link between a partial alert
+        // and a completed message. Amount/currency or substring overlap alone can
+        // describe two separate transfers, so ambiguous fragments remain for review.
+        val referencePattern = Regex(
+            """(?i)(?:رقم\s*(?:ال)?مرجع|المرجع|reference|ref|قيد\s*رقم|رقم\s*القيد|رقم\s*السند|رقم\s*العملية)\s*[:：#-]?\s*([A-Za-z0-9-]{4,})"""
+        )
+        fun normalizeReferenceDigits(value: String): String = buildString {
+            value.forEach { ch ->
+                append(when (ch) {
+                    in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+                    in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+                    else -> ch
+                })
+            }
+        }
+        val completeReference = referencePattern.find(normalizeReferenceDigits(completeText))
+            ?.groupValues?.get(1)?.uppercase() ?: return 0
+        val candidates = mutableListOf<Long>()
+        database.query(
+            "notification_inbox",
+            arrayOf("id", "raw_text"),
+            "source=? AND received_at BETWEEN ? AND ?",
+            arrayOf(source, (receivedAt - 120_000L).toString(), (receivedAt + 120_000L).toString()),
+            null, null, null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val raw = cursor.getString(cursor.getColumnIndexOrThrow("raw_text"))
+                val partialReference = referencePattern.find(normalizeReferenceDigits(raw))?.groupValues?.get(1)
+                    ?.uppercase()
+                if (partialReference != null && partialReference == completeReference) {
+                    candidates += cursor.getLong(cursor.getColumnIndexOrThrow("id"))
+                }
+            }
+        }
+        if (candidates.size != 1) return 0
+        return database.delete("notification_inbox", "id=?", arrayOf(candidates.single().toString()))
+    }
+
+    fun deleteUnparsedNotification(id: Long): Boolean =
+        database.delete("notification_inbox", "id=?", arrayOf(id.toString())) == 1
 
     fun listOperations(): List<MoneyOperation> {
         val result = mutableListOf<MoneyOperation>()
