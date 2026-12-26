@@ -1,8 +1,12 @@
 name: Android debug build and device tests
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/notification-ingestion" ]
   workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
 
 concurrency:
   group: almalik-express-android-${{ github.ref }}
@@ -11,7 +15,7 @@ concurrency:
 jobs:
   build:
     name: Unit tests and APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -46,11 +50,15 @@ jobs:
           name: almalik-express-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
+          retention-days: 7
   instrumentation:
-    name: Encrypted database tests on Android emulator
+    name: Encrypted database tests on Android ${{ matrix.api-level }} emulator
     needs: build
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 30, 34]
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -72,7 +80,10 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-30;google_apis;x86_64"
+          echo "Installing only Android API ${{ matrix.api-level }} emulator image"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-${{ matrix.api-level }};google_apis;x86_64"
+          echo "Disk space after SDK installation:"
+          df -h /
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
@@ -81,13 +92,24 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk space for Android emulator
+        run: |
+          echo "Disk space before cleanup:"
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake" "$ANDROID_HOME/sources" "$ANDROID_HOME/docs"
+          docker image prune -af || true
+          echo "Disk space after cleanup:"
+          df -h /
       - name: Run Android database tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          disk-size: 2048M
+          pre-emulator-launch-script: CONFIG="/home/runner/.android/avd/test.avd/config.ini"; test -f "$CONFIG"; sed -i '/^disk.dataPartition.size=/d' "$CONFIG"; printf '\ndisk.dataPartition.size=2048M\n' >> "$CONFIG"; echo "Verified AVD data partition setting:"; grep '^disk.dataPartition.size=' "$CONFIG"
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true

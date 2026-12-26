@@ -20,6 +20,47 @@ object SharqNotificationParser {
     fun parse(raw: String): ParsedSharqTransfer? {
         val text = normalizeDigits(raw).replace('٬', ',').replace('٫', '.')
         if (!(text.contains("بنك الشرق") || text.contains("الشرق موبايلي") || text.contains("ثواني كاش"))) return null
+
+        // SYB account-deposit vouchers are a separate notification/document format
+        // from the older East Mobile / Thawani Cash transfer alert.
+        if (text.contains("إيداع الى الحساب") || text.contains("إيداع إلى الحساب") ||
+            text.contains("ايداع الى الحساب") || text.contains("ايداع إلى الحساب")) {
+            val amountText = Regex(
+                "(?im)^\\s*(?:مبلغ\\s+)?الإيداع\\s*[:：]\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)"
+            ).find(text)?.groupValues?.getOrNull(1) ?: return null
+            val amount = amountText.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+            val voucher = Regex("(?im)^\\s*رقم\\s+السند\\s*[:：]\\s*\\[?([0-9]+)")
+                .find(text)?.groupValues?.getOrNull(1).orEmpty()
+            val accountMatch = Regex(
+                "(?im)^\\s*الحساب\\s*[:：]\\s*\\[?([0-9]+)\\]?\\s*(?:\\(([^)\\r\\n]+)\\)|\\[([^\\]\\r\\n]+)\\])?"
+            ).find(text)
+            val accountOwner = accountMatch?.groupValues?.getOrNull(2)?.ifBlank {
+                accountMatch.groupValues.getOrNull(3).orEmpty()
+            }.orEmpty()
+            val depositor = Regex("(?im)^\\s*المودع\\s*[:：]\\s*\\[?([^\\]\\r\\n•]+)")
+                .find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', '،').orEmpty()
+            val voucherDate = Regex("(?im)^\\s*تاريخ\\s+السند\\s*[:：]\\s*\\[?([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})")
+                .find(text)?.groupValues?.getOrNull(1)
+            val parsedDate = voucherDate?.let {
+                runCatching {
+                    SimpleDateFormat("d/M/yyyy", Locale.US).apply { isLenient = false }
+                        .parse(it)?.time
+                }.getOrNull()
+            }
+            val service = "إيداع إلى الحساب"
+            return ParsedSharqTransfer(
+                recipient = accountOwner,
+                sender = depositor,
+                amount = amount,
+                currency = "YER",
+                reference = voucher,
+                createdAt = parsedDate ?: System.currentTimeMillis(),
+                dateMissing = parsedDate == null,
+                service = service,
+                originalText = raw
+            )
+        }
+
         if (!text.contains("تم تحويل مبلغ وقدره")) return null
 
         fun field(regex: Regex): String =

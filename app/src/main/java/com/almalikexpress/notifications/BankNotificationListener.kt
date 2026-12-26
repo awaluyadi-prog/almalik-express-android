@@ -1,6 +1,7 @@
 package com.almalikexpress.notifications
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.almalikexpress.data.LocalDatabase
@@ -11,33 +12,63 @@ class BankNotificationListener : NotificationListenerService() {
         val db = LocalDatabase(applicationContext)
         return try { block(db) } finally { db.close() }
     }
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        // Ask Android to reconnect this listener if the system temporarily disconnects it.
+        NotificationListenerService.requestRebind(
+            ComponentName(this, BankNotificationListener::class.java)
+        )
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
-        val extras = sbn?.notification?.extras ?: return
-        val parts = mutableListOf<String>()
-        listOf(
-            Notification.EXTRA_TITLE,
-            Notification.EXTRA_TEXT,
-            Notification.EXTRA_BIG_TEXT,
-            Notification.EXTRA_SUB_TEXT,
-            Notification.EXTRA_INFO_TEXT
-        ).forEach { key ->
-            extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
-        }
-        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-            line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+        val notification = sbn?.notification ?: return
+        val extras = notification.extras ?: return
+        val packageName = sbn.packageName.orEmpty()
+        val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+        val parts = linkedSetOf<String>()
+
+        // Read one WhatsApp message only. MessagingStyle may expose older conversation
+        // history alongside the current alert; combining those entries can mix transactions.
+        if (isWhatsApp) {
+            val visibleText = sequenceOf(
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+                extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ).firstOrNull { !it.isNullOrBlank() }
+            // Do not read EXTRA_MESSAGES: MessagingStyle may include conversation
+            // history, not just the notification currently displayed to the user.
+            visibleText
+                ?.takeIf { it.isNotBlank() }
+                ?.let(parts::add)
+        } else {
+            listOf(
+                Notification.EXTRA_TITLE,
+                Notification.EXTRA_TEXT,
+                Notification.EXTRA_BIG_TEXT,
+                Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_INFO_TEXT
+            ).forEach { key ->
+                extras.getCharSequence(key)?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                line?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
+            }
         }
 
-        val message = parts.distinct().joinToString("\n")
-        val packageName = sbn.packageName.orEmpty()
+        val message = parts.joinToString("\n")
         if (packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b") {
             val parsed = WhatsAppTransferParser.parse(message) ?: return
             val note = buildString {
                 append("مصدر الرسالة: واتساب")
-                if (parsed.sender.isNotBlank()) append("\\nالمرسل: ").append(parsed.sender)
-                if (parsed.reference.isBlank()) append("\\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
-                append("\\nيرجى مراجعة بيانات الرسالة قبل التسليم.")
-                append("\\nنص الرسالة الأصلي:\\n").append(parsed.originalText)
+                if (parsed.sender.isNotBlank()) append("\nالمرسل: ").append(parsed.sender)
+                if (parsed.reference.isBlank()) append("\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
+                if (parsed.dateMissing) append("\nتاريخ العملية غير ظاهر؛ يلزم التحقق اليدوي.")
+                append("\nيرجى مراجعة بيانات الرسالة قبل التسليم.")
+                append("\nنص الرسالة الأصلي:\n").append(parsed.originalText)
             }
             runCatching {
                 withLocalDatabase { db -> db.addIncomingNotification(
@@ -48,7 +79,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = parsed.createdAt,
                     note = note,
                     source = "واتساب",
-                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank()
+                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank() || parsed.dateMissing,
+                    allowFuzzyCrossSourceMatch = !parsed.dateMissing && parsed.sender.isNotBlank()
                 ) }
             }
             return
@@ -73,7 +105,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = shellan.createdAt,
                     note = note,
                     source = "محفظة شلن",
-                    requiresReview = shellan.dateMissing
+                    requiresReview = shellan.dateMissing,
+                    allowFuzzyCrossSourceMatch = !shellan.dateMissing && shellan.sender.isNotBlank()
                 ) }
             }
             return
@@ -99,7 +132,8 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = kuraimi.createdAt,
                     note = kuraimiNote,
                     source = "بنك الكريمي",
-                    requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank()
+                    requiresReview = kuraimi.dateMissing || kuraimi.reference.isBlank(),
+                    allowFuzzyCrossSourceMatch = !kuraimi.dateMissing && kuraimi.sender.isNotBlank()
                 ) }
             }
             return
@@ -123,7 +157,8 @@ class BankNotificationListener : NotificationListenerService() {
                 createdAt = sharq.createdAt,
                 note = sharqNote,
                 source = "بنك الشرق اليمني",
-                requiresReview = sharq.dateMissing || sharq.reference.isBlank()
+                requiresReview = sharq.dateMissing || sharq.reference.isBlank(),
+                allowFuzzyCrossSourceMatch = !sharq.dateMissing && sharq.sender.isNotBlank()
             ) }
         }
     }

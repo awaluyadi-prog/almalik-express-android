@@ -6,6 +6,7 @@ import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SQLiteOpenHelper
 import com.almalikexpress.security.SecureDatabaseKey
 import java.io.File
+import java.text.Normalizer
 
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
@@ -481,6 +482,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
      * Stores every parsed incoming notification locally. Repeated source/reference values
      * are retained in review so the operator can resolve them as corrected data or duplicates.
      */
+    private fun normalizeTransferIdentity(value: String): String =
+        Normalizer.normalize(value.lowercase(java.util.Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .filter { it.isLetterOrDigit() }
+
     fun addIncomingNotification(
         person: String,
         amount: Double,
@@ -489,7 +495,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createdAt: Long,
         note: String,
         source: String = "محفظة شلن",
-        requiresReview: Boolean = false
+        requiresReview: Boolean = false,
+        allowFuzzyCrossSourceMatch: Boolean = false
     ): Boolean {
         require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
             source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
@@ -499,19 +506,94 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         db.beginTransaction()
         try {
             var duplicateReference = false
+            var crossSourceReferenceConflict = false
             if (reference.isNotBlank()) {
                 db.query("operations", arrayOf("id"), "source=? AND reference=?",
                     arrayOf(source, reference), null, null, null).use {
                     duplicateReference = it.moveToFirst()
                 }
+
+                // Link cross-source notifications only when the transaction identity agrees.
+                // A reused/misread reference with a different amount or currency must be reviewed.
+                db.query(
+                    "operations",
+                    arrayOf("id", "note", "amount", "currency", "direction"),
+                    "reference=? AND source<>?",
+                    arrayOf(reference, source), null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val sameTransaction = cursor.getString(cursor.getColumnIndexOrThrow("direction")) == "وارد" &&
+                            cursor.getString(cursor.getColumnIndexOrThrow("currency")) == currency &&
+                            kotlin.math.abs(cursor.getDouble(cursor.getColumnIndexOrThrow("amount")) - amount) < 0.000001
+                        if (sameTransaction) {
+                            val existingId = cursor.getLong(cursor.getColumnIndexOrThrow("id"))
+                            val existingNote = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                            val sourceNote = "ورد الإشعار نفسه أيضاً عبر: $source."
+                            if (!existingNote.contains(sourceNote)) {
+                                val updated = ContentValues().apply {
+                                    put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                                }
+                                db.update("operations", updated, "id=?", arrayOf(existingId.toString()))
+                            }
+                            db.setTransactionSuccessful()
+                            return false
+                        }
+                        crossSourceReferenceConflict = true
+                    }
+                }
+            }
+            // If the two channels format their reference differently (or one omits it),
+            // link only on a strong, unique match: same sender, amount, currency and near-identical time.
+            // Never fuzzy-link incomplete timestamps or ambiguous candidates.
+            var possibleCrossSourceCandidate = false
+            if (!duplicateReference && !crossSourceReferenceConflict &&
+                allowFuzzyCrossSourceMatch && person.isNotBlank()) {
+                val candidates = mutableListOf<Pair<Long, String>>()
+                var nearbyCandidateCount = 0
+                db.query(
+                    "operations",
+                    arrayOf("id", "source", "person", "created_at", "note"),
+                    "direction=? AND source<>? AND currency=? AND ABS(amount-?)<0.000001 AND status<>?",
+                    arrayOf("وارد", source, currency, amount.toString(), "مكرر ملغي"),
+                    null, null, null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val existingPerson = cursor.getString(cursor.getColumnIndexOrThrow("person")).orEmpty()
+                        val existingTime = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
+                        if (kotlin.math.abs(existingTime - createdAt) <= 120_000L) {
+                            nearbyCandidateCount++
+                            if (normalizeTransferIdentity(existingPerson) == normalizeTransferIdentity(person)) {
+                                candidates += cursor.getLong(cursor.getColumnIndexOrThrow("id")) to
+                                    cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                            }
+                        }
+                    }
+                }
+                if (candidates.size == 1) {
+                    val (existingId, existingNote) = candidates.single()
+                    val sourceNote = "تمت مطابقة إشعار $source مع عملية من مصدر آخر بالمرسل والمبلغ والعملة والوقت؛ لم تُنشأ عملية ثانية."
+                    if (!existingNote.contains(sourceNote)) {
+                        db.update("operations", ContentValues().apply {
+                            put("note", listOf(existingNote, sourceNote).filter { it.isNotBlank() }.joinToString(" • "))
+                        }, "id=?", arrayOf(existingId.toString()))
+                    }
+                    db.setTransactionSuccessful()
+                    return false
+                } else if (candidates.size > 1 || nearbyCandidateCount > 0) {
+                    // A near-time same-amount transaction with a different or ambiguous sender
+                    // is not safe to merge, but must not silently enter the totals either.
+                    possibleCrossSourceCandidate = true
+                }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceReferenceConflict || possibleCrossSourceCandidate
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
+                if (crossSourceReferenceConflict) add("رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان؛ يلزم التحقق اليدوي.")
+                if (possibleCrossSourceCandidate) add("يوجد إشعار من مصدر آخر قريب في الوقت وبنفس المبلغ والعملة؛ لم يتم الدمج تلقائياً لأن تطابق هوية المرسل غير مؤكد، ويلزم التحقق اليدوي.")
                 if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
@@ -587,6 +669,16 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             } == true
             if (dateMinuteChanged) {
                 effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
+            }
+            val previousAmount = old.getAsString("amount")?.toDoubleOrNull()
+            val transactionFieldsChanged = previousAmount == null ||
+                kotlin.math.abs(previousAmount - amount) >= 0.000001 ||
+                (old.getAsString("currency") ?: "") != currency
+            if (transactionFieldsChanged) {
+                effectiveNote = effectiveNote.replace(
+                    "رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان؛ يلزم التحقق اليدوي.",
+                    ""
+                ).trim()
             }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
@@ -692,6 +784,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             "تاريخ الإشعار غير صالح",
                             "رقم المرجع غير موجود",
                             "رقم المرجع مكرر",
+                            "رقم المرجع موجود من مصدر آخر لكن المبلغ أو العملة لا يتطابقان",
                             "فترة مقفلة"
                         )
                         reviewReady = person.isNotBlank() && person != "غير محدد" &&
