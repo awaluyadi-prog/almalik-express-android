@@ -5,7 +5,8 @@ import java.util.Locale
 
 data class ParsedWhatsAppTransfer(
     val sender: String, val amount: Double, val currency: String,
-    val reference: String, val createdAt: Long, val originalText: String
+    val reference: String, val createdAt: Long, val originalText: String,
+    val direction: String
 )
 
 /**
@@ -15,21 +16,20 @@ data class ParsedWhatsAppTransfer(
 object WhatsAppTransferParser {
     fun parse(raw: String): ParsedWhatsAppTransfer? {
         val text = normalize(raw)
-        // This parser feeds the incoming ledger only. Explicit outgoing phrases
-        // must never be classified as incoming credits.
         val outgoingHint = listOf(
             "تم ارسال", "تم إرسال", "ارسلت", "أرسلت", "خصم من حساب",
             "عملية شراء", "عملية دفع", "تم الدفع", "تم سداد",
             "sent", "payment sent", "purchase", "paid"
         ).any { text.contains(it, ignoreCase = true) }
-        if (outgoingHint) return null
         val incomingHint = listOf(
             "حوالة واردة", "تحويل وارد", "تم استلام", "استلمت", "أستلمت",
             "استلام قيمة مشتريات", "تم ايداع", "تم إيداع", "ايداع مبلغ",
             "إيداع مبلغ", "تم تحويل مبلغ إليك", "تم تحويل مبلغ اليك",
             "received", "deposit received", "incoming transfer"
         ).any { text.contains(it, ignoreCase = true) }
-        if (!incomingHint) return null
+        // Ambiguous or contradictory messages are not classified automatically.
+        if (outgoingHint == incomingHint) return null
+        val direction = if (outgoingHint) "صادر" else "وارد"
 
         // Prefer an amount explicitly associated with the transaction, not the later balance.
         val amountMatch = Regex(
@@ -62,7 +62,7 @@ object WhatsAppTransferParser {
 
         return ParsedWhatsAppTransfer(
             sender, amount, currency, reference,
-            timestamp ?: System.currentTimeMillis(), raw
+            timestamp ?: System.currentTimeMillis(), raw, direction
         )
     }
 
