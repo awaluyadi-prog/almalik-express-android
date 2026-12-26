@@ -10,8 +10,8 @@ data class ParsedWhatsAppTransfer(
 )
 
 /**
- * Parses only clearly identifiable incoming payment/transfer notifications.
- * Balance figures are deliberately excluded from amount extraction.
+ * Parses only clearly identifiable incoming or outgoing payment/transfer notifications.
+ * Ambiguous direction is rejected, and balance figures are excluded from amount extraction.
  */
 object WhatsAppTransferParser {
     fun parse(raw: String): ParsedWhatsAppTransfer? {
