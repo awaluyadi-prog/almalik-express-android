@@ -528,7 +528,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     }
                     if (matches.size == 1 && !crossSourceConflict && !duplicateReference) {
                         val (matchedId, previousNote) = matches.single()
-                        val confirmation = "وصل تأكيد للعملية نفسها من مصدر إضافي: $source (المرجع $reference)."
+                        val confirmation = "وصل تأكيد للعملية نفسها من مصدر إضافي: $source (المرجع $reference).\n$note"
                         if (!previousNote.contains(confirmation)) {
                             val updated = db.update("operations", ContentValues().apply {
                                 put("note", listOf(previousNote, confirmation).filter { it.isNotBlank() }.joinToString(" • "))
