@@ -831,21 +831,23 @@ private fun AuditDialog(
 private fun AddOperationDialog(
     initial: MoneyOperation?,
     defaultDirection: String = "وارد",
+    defaultSource: String = "محفظة شلن",
+    initialNote: String = "",
     onDismiss: () -> Unit,
     onSave: (String, String, String, Double, String, String, String, Long) -> Unit
 ) {
     var direction by remember(initial?.id, defaultDirection) { mutableStateOf(initial?.direction ?: defaultDirection) }
-    var source by remember(initial?.id) { mutableStateOf(initial?.source ?: "محفظة شلن") }
+    var source by remember(initial?.id, defaultSource) { mutableStateOf(initial?.source ?: defaultSource) }
     var person by remember(initial?.id) { mutableStateOf(initial?.person ?: "") }
     var amount by remember(initial?.id) { mutableStateOf(initial?.amount?.toString() ?: "") }
     var currency by remember(initial?.id) { mutableStateOf(initial?.currency ?: "YER") }
     var reference by remember(initial?.id) { mutableStateOf(initial?.reference ?: "") }
-    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
+    var note by remember(initial?.id, initialNote) { mutableStateOf(initial?.note ?: initialNote) }
     var operationDate by remember(initial?.id) {
         mutableStateOf(initial?.createdAt?.let { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it)) } ?: "")
     }
     var error by remember { mutableStateOf("") }
-    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment")
+    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب")
     val currencies = listOf("YER", "SAR", "USD")
     AlertDialog(
         onDismissRequest = onDismiss,
