@@ -434,27 +434,84 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
             (selectedSource == "كل المصادر" || op.source == selectedSource)
         ))
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174A73), secondary = Color(0xFFC49A35), background = Color(0xFFF5F7FA))) {
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Color(0xFF123E5A),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFDCEAF2),
+        onPrimaryContainer = Color(0xFF123E5A),
+        secondary = Color(0xFFC49A35),
+        onSecondary = Color(0xFF172B3A),
+        tertiary = Color(0xFFB88A24),
+        background = Color(0xFFF5F8FB),
+        onBackground = Color(0xFF172B3A),
+        surface = Color.White,
+        onSurface = Color(0xFF172B3A),
+        surfaceVariant = Color(0xFFEAF1F6),
+        onSurfaceVariant = Color(0xFF536979),
+        outline = Color(0xFFD3DEE7),
+        error = Color(0xFFB54747)
+    )) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                ModalDrawerSheet {
-                    Text("الملك إكس برس", modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                ModalDrawerSheet(
+                    drawerContainerColor = Color.White,
+                    drawerContentColor = Color(0xFF172B3A)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = Color(0xFF123E5A),
+                            modifier = Modifier.size(58.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("♛", color = Color(0xFFE2B84B), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF123E5A))
+                        Text("إدارة العمليات والحسابات", fontSize = 12.sp, color = Color(0xFF647989))
+                    }
+                    HorizontalDivider(color = Color(0xFFE4EBF0), thickness = 1.dp)
                     navigationPages.forEach { destination ->
                         NavigationDrawerItem(
-                            label = { Text(destination) },
+                            label = {
+                                val mark = when (destination) {
+                                    "الرئيسية" -> "⌂"
+                                    "الوارد" -> "↓"
+                                    "الصادر" -> "↑"
+                                    "المراجعة والتعديل" -> "✓"
+                                    "سجل العمليات" -> "▤"
+                                    "التقارير" -> "▥"
+                                    "الإقفالات" -> "▣"
+                                    "الأرشيف" -> "▧"
+                                    else -> "⚙"
+                                }
+                                Text("$mark   $destination", fontWeight = if (page == destination) FontWeight.Bold else FontWeight.Normal)
+                            },
                             selected = page == destination,
                             onClick = {
                                 page = destination
                                 drawerScope.launch { drawerState.close() }
                             },
-                            modifier = Modifier.padding(horizontal = 10.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = Color(0xFFE7F0F5),
+                                selectedTextColor = Color(0xFF123E5A),
+                                unselectedTextColor = Color(0xFF536979),
+                                selectedIconColor = Color(0xFFB88A24)
+                            )
                         )
                     }
                 }
             }
         ) {
-        Scaffold(floatingActionButton = {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            floatingActionButton = {
             if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                 if (!todayClosed && !monthClosed) FloatingActionButton(onClick = {
                     editing = null; addDirection = if (page == "الصادر") "صادر" else "وارد"; add = true
@@ -465,12 +522,23 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 contentPadding = PaddingValues(top = 16.dp, bottom = 90.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF123E5A))
+                            Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
-                        TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة") }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF123E5A), modifier = Modifier.size(42.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("♛", color = Color(0xFFE2B84B), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF123E5A), fontWeight = FontWeight.Bold) }
+                        }
                     }
                 }
                 if (page == "الرئيسية") {
@@ -490,8 +558,16 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     item {
                         Text("تسجيل العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { page = "الوارد" }, modifier = Modifier.weight(1f)) { Text("↓  إدخال وارد") }
-                            Button(onClick = { page = "الصادر" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3D35))) { Text("↑  تسجيل صادر") }
+                            Button(
+                                onClick = { page = "الوارد" },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF123E5A), contentColor = Color.White)
+                            ) { Text("↓  إدخال وارد") }
+                            Button(
+                                onClick = { page = "الصادر" },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2B84B), contentColor = Color(0xFF172B3A))
+                            ) { Text("↑  تسجيل صادر") }
                         }
                     }
                 }
@@ -792,7 +868,10 @@ private fun ClosureRecordCard(record: ClosureRecord) {
 @Composable
 private fun SummaryCard(operations: List<MoneyOperation>) {
     val active = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
-    Card {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("إجماليات السجل", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
