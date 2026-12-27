@@ -473,7 +473,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
-        currency: String, reference: String, status: String, note: String
+        currency: String, reference: String, status: String, note: String,
+        createdAt: Long = System.currentTimeMillis()
     ): Long {
         require(validOperationFields(direction, source, person, amount, currency)) {
             "تحقق من نوع العملية والمصدر والاسم والمبلغ والعملة."
@@ -490,7 +491,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         val values = ContentValues().apply {
             put("direction", direction); put("source", source); put("person", person)
             put("amount", amount); put("currency", currency); put("reference", reference)
-            put("created_at", System.currentTimeMillis())
+            put("created_at", createdAt)
             put("status", status)
             put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
         }
@@ -684,7 +685,13 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             val previousTimestamp = old.getAsString("created_at")?.toLongOrNull()
             val previousReference = old.getAsString("reference") ?: ""
             val previousSource = old.getAsString("source") ?: ""
+            // Saving the edit is an explicit operator review: remove generic parser warnings,
+            // while preserving unresolved duplicate-reference and closed-period warnings.
             var effectiveNote = note
+                .replace("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.", "")
+                .replace("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.", "")
+                .replace(Regex("\\s*•\\s*•\\s*"), " • ")
+                .trim().trim('•').trim()
             if (reference.isNotBlank()) {
                 effectiveNote = effectiveNote.replace("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.", "").trim()
             }
@@ -790,12 +797,16 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             if (!allowedTransition || oldStatus == status) return false
             if (oldStatus == "يحتاج مراجعة" && status == "بانتظار التسليم") {
                 var reviewReady = false
-                db.query("operations", arrayOf("person", "reference", "note"), "id=?",
+                db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"), "id=?",
                     arrayOf(id.toString()), null, null, null).use { c ->
                     if (c.moveToFirst()) {
-                        val person = c.getString(0)
-                        val reference = c.getString(1)
-                        val note = c.getString(2)
+                        val direction = c.getString(0)
+                        val source = c.getString(1)
+                        val person = c.getString(2)
+                        val amount = c.getDouble(3)
+                        val currency = c.getString(4)
+                        val reference = c.getString(5)
+                        val note = c.getString(6)
                         val unresolvedMarkers = listOf(
                             "تاريخ الإشعار غير مكتمل",
                             "تاريخ الإشعار غير صالح",
@@ -803,8 +814,9 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             "رقم المرجع مكرر",
                             "فترة مقفلة"
                         )
-                        reviewReady = person.isNotBlank() && person != "غير محدد" &&
-                            reference.isNotBlank() && unresolvedMarkers.none { note.contains(it) }
+                        reviewReady = validOperationFields(direction, source, person, amount, currency) &&
+                            person != "غير محدد" && reference.isNotBlank() &&
+                            unresolvedMarkers.none { note.contains(it) }
                     }
                 }
                 if (!reviewReady) return false
