@@ -724,14 +724,27 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             // Saving the edited date field is the operator's explicit confirmation of the
             // displayed timestamp, even when it matches the phone-received fallback minute.
             // Clear date-parser warnings after this review, but retain duplicate/closed-period warnings.
+            val dateNeedsConfirmation = listOf(
+                "تاريخ أو وقت العملية غير ظاهر",
+                "تاريخ الإشعار غير مكتمل",
+                "تاريخ العملية غير مكتمل"
+            ).any { note.contains(it) }
+            val dateWasChangedToAnotherMinute =
+                old.getAsString("created_at")?.toLongOrNull()?.div(60_000L) != createdAt / 60_000L
             var effectiveNote = note
                 .replace("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.", "")
                 .replace("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.", "")
-                .replace("تاريخ أو وقت العملية غير ظاهر؛ يلزم التحقق اليدوي.", "")
-                .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
-                .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
                 .replace(Regex("\\s*•\\s*•\\s*"), " • ")
                 .trim().trim('•').trim()
+            // A missing/invalid date stays flagged until the operator changes its displayed minute.
+            if (!dateNeedsConfirmation || dateWasChangedToAnotherMinute) {
+                effectiveNote = effectiveNote
+                    .replace("تاريخ أو وقت العملية غير ظاهر؛ يلزم التحقق اليدوي.", "")
+                    .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                    .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                    .replace(Regex("\\s*•\\s*•\\s*"), " • ")
+                    .trim().trim('•').trim()
+            }
             if (reference.isNotBlank()) {
                 effectiveNote = effectiveNote.replace("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.", "").trim()
             }
