@@ -39,9 +39,17 @@ object WhatsAppTransferParser {
         val direction = if (outgoingHint) "صادر" else "وارد"
 
         // Prefer an amount explicitly associated with the transaction, not the later balance.
-        val amountMatch = Regex(
-            """(?i)(?:(?:مبلغ|قيمة(?:\s+المشتريات)?)\s*[:：]?\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(ريال\s*(?:يمني|سعودي)?|ر\.ي|ر\.س|دولار|USD|SAR|YER)"""
-        ).find(text) ?: return null
+        val currencyPattern = """(ريال\s*(?:يمني|سعودي)?|ر\.ي|ر\.س|دولار|USD|SAR|YER)"""
+        val labelledAmounts = Regex(
+            """(?is)(?:المبلغ(?:\s*(?:المحول|المستلم|المدفوع|المخصوم))?|قيمة(?:\s+المشتريات)?|مبلغ|amount|value)\s*[:：]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$currencyPattern"""
+        ).findAll(text).toList()
+        if (labelledAmounts.size > 1) return null
+        val amountMatch = labelledAmounts.singleOrNull() ?: run {
+            val unlabelledAmounts = Regex(
+                """(?i)([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$currencyPattern"""
+            ).findAll(text).toList()
+            unlabelledAmounts.singleOrNull() ?: return null
+        }
 
         val amount = amountMatch.groupValues[1].replace(",", "").toDoubleOrNull()
             ?.takeIf { it > 0 } ?: return null
@@ -94,6 +102,8 @@ object WhatsAppTransferParser {
                 append(when {
                     a >= 0 -> ('0'.code + a).toChar()
                     f >= 0 -> ('0'.code + f).toChar()
+                    ch == '٬' -> ','
+                    ch == '٫' -> '.'
                     else -> ch
                 })
             }
