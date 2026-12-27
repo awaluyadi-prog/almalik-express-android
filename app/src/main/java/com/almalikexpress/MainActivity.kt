@@ -401,6 +401,29 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 )
             }.sortedByDescending { it.periodKey }
     }
+    val closingCalendar = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val todayStart = closingCalendar.timeInMillis
+    val tomorrowStart = (closingCalendar.clone() as java.util.Calendar).apply {
+        add(java.util.Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val monthStart = (closingCalendar.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val nextMonthStart = (closingCalendar.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+        add(java.util.Calendar.MONTH, 1)
+    }.timeInMillis
+    val todayRows = rows.filter { it.createdAt >= todayStart && it.createdAt < tomorrowStart }
+    val monthRows = rows.filter { it.createdAt >= monthStart && it.createdAt < nextMonthStart }
+    val todayReviewRows = todayRows.filter { it.status == "يحتاج مراجعة" }
+    val monthReviewRows = monthRows.filter { it.status == "يحتاج مراجعة" }
+    val todayInboxCount = inboxRows.count { it.receivedAt >= todayStart && it.receivedAt < tomorrowStart }
+    val monthInboxCount = inboxRows.count { it.receivedAt >= monthStart && it.receivedAt < nextMonthStart }
     val visible = rows.filter { op ->
         (page != "الوارد" || op.direction == "وارد") &&
         (page != "الصادر" || op.direction == "صادر") &&
@@ -582,16 +605,36 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     item {
                         Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال اليومي", fontWeight = FontWeight.Bold)
-                            Text(if (todayClosed) "تم إقفال اليوم." else "راجع عمليات اليوم قبل الإقفال.")
-                            if (!todayClosed) Button(onClick = { confirmDay = true }) { Text("مراجعة وإقفال اليوم") }
+                            Text(if (todayClosed) "تم إقفال اليوم." else "ملخص عمليات اليوم قبل الإقفال.")
+                            listOf("YER", "SAR", "USD").forEach { code ->
+                                val period = todayRows.filter { it.currency == code && it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 12.sp)
+                            }
+                            Text("العمليات: ${todayRows.count { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }}  •  المسلّمة: ${todayRows.count { it.status == "تم التسليم" }}  •  المعلقة: ${todayRows.count { it.status == "بانتظار التسليم" }}")
+                            Text("تحتاج مراجعة: ${todayReviewRows.size}  •  إشعارات ناقصة: $todayInboxCount  •  مكرر ملغي: ${todayRows.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
+                            todayReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                            if (todayReviewRows.isNotEmpty() || todayInboxCount > 0) {
+                                TextButton(onClick = { page = "المراجعة والتعديل" }) { Text("فتح المراجعة لمعالجة الموانع") }
+                            }
+                            if (!todayClosed) Button(onClick = { confirmDay = true }, enabled = todayReviewRows.isEmpty() && todayInboxCount == 0) { Text("مراجعة وإقفال اليوم") }
                             Text(message)
                         } }
                     }
                     item {
                         Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال الشهري", fontWeight = FontWeight.Bold)
-                            Text(if (monthClosed) "تم إقفال الشهر." else "الإقفال متاح في آخر يوم من الشهر.")
-                            if (!monthClosed) Button(onClick = { confirmMonth = true }) { Text("مراجعة وإقفال الشهر") }
+                            Text(if (monthClosed) "تم إقفال الشهر." else "ملخص عمليات الشهر؛ الإقفال متاح في آخر يوم منه.")
+                            listOf("YER", "SAR", "USD").forEach { code ->
+                                val period = monthRows.filter { it.currency == code && it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 12.sp)
+                            }
+                            Text("العمليات: ${monthRows.count { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }}  •  المسلّمة: ${monthRows.count { it.status == "تم التسليم" }}  •  المعلقة: ${monthRows.count { it.status == "بانتظار التسليم" }}")
+                            Text("تحتاج مراجعة: ${monthReviewRows.size}  •  إشعارات ناقصة: $monthInboxCount  •  مكرر ملغي: ${monthRows.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
+                            monthReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                            if (monthReviewRows.isNotEmpty() || monthInboxCount > 0) {
+                                TextButton(onClick = { page = "المراجعة والتعديل" }) { Text("فتح المراجعة لمعالجة الموانع") }
+                            }
+                            if (!monthClosed) Button(onClick = { confirmMonth = true }, enabled = monthReviewRows.isEmpty() && monthInboxCount == 0) { Text("مراجعة وإقفال الشهر") }
                         } }
                     }
                 }
