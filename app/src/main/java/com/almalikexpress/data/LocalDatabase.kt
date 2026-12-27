@@ -612,7 +612,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
     fun saveUnparsedNotification(
         source: String, rawText: String, receivedAt: Long, fingerprint: String, reason: String
     ): Boolean {
-        require(source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment") &&
+        require(source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
             rawText.isNotBlank() && fingerprint.isNotBlank()) {
             "بيانات الإشعار غير المكتمل غير صالحة."
         }
