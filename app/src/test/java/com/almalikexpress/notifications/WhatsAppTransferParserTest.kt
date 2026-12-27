@@ -3,6 +3,8 @@ package com.almalikexpress.notifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class WhatsAppTransferParserTest {
     @Test
@@ -36,9 +38,7 @@ class WhatsAppTransferParserTest {
             "استلام قيمة مشتريات 5,000 ريال يمني، المرجع: WA-UNCLEAR-002"
         ))
     }
-}
-
-
+ 
     @Test
     fun parsesShellanMerchantPurchaseDepositForwardedFromPersonalWhatsApp() {
         val parsed = WhatsAppTransferParser.parse(
@@ -53,5 +53,7 @@ class WhatsAppTransferParserTest {
         assertEquals("SAR", parsed?.currency)
         assertEquals("89451203", parsed?.reference)
         assertEquals("وليد احمد عبده", parsed?.sender)
+        val expected = SimpleDateFormat("yyyy/M/d H:mm", Locale.US).parse("2026/12/27 5:01")!!.time
+        assertEquals(expected, parsed?.createdAt)
     }
 }
