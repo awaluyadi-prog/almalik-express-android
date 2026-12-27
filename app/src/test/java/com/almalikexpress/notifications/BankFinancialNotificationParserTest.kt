@@ -135,4 +135,22 @@ class BankFinancialNotificationParserTest {
             "بنك الكريمي تمت عملية دفع ناجحة ورصيدك الحالي 5,000 ريال يمني"
         ))
     }
+
+    @Test
+    fun recognizesShellanMerchantPurchaseDepositAsIncomingNotOutgoing() {
+        val parsed = BankFinancialNotificationParser.parse(
+            """عزيزي التاجر: بلال غانم
+تم إيداع مبلغ 250.00 ريال سعودي في حساب نقطة البيع الخاص بكم، مقابل عملية دفع مشتريات من العميل: وليد احمد عبده.
+رقم المرجع: 89451203
+التاريخ: 2026/12/27 - 05:01 ص
+شكراً لاستخدامكم محفظة شلن"""
+        )
+        assertNotNull(parsed)
+        assertEquals("محفظة شلن", parsed!!.source)
+        assertEquals("وارد", parsed.direction)
+        assertEquals("وليد احمد عبده", parsed.party)
+        assertEquals(250.0, parsed.amount, 0.0)
+        assertEquals("SAR", parsed.currency)
+        assertEquals("89451203", parsed.reference)
+    }
 }
