@@ -595,7 +595,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             pendingInboxId = null
                             prefillNote = ""
                         }
-                        .onFailure { message = it.message ?: "تعذر حفظ العملية." }
+                        .onFailure { message = it.message ?: "تعذر حفظ العملية."; pendingInboxId = null; prefillNote = "" }
                 } else {
                     val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
                     message = when {
