@@ -344,7 +344,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
                 )
             }
-            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val incompleteInbox = db.rawQuery(
+                "SELECT COUNT(*) FROM notification_inbox WHERE received_at>=? AND received_at<?",
+                arrayOf(start.toString(), end.toString())
+            ).use { it.moveToFirst() && it.getInt(0) > 0 }
+            if (rows.any { it.status == "يحتاج مراجعة" } || incompleteInbox) return "needs_review"
             val valid = rows.filter { it.status != "مكرر ملغي" }
             fun total(currency: String, direction: String): Double =
                 valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
@@ -436,7 +440,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
                 )
             }
-            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val incompleteInbox = db.rawQuery(
+                "SELECT COUNT(*) FROM notification_inbox WHERE received_at>=? AND received_at<?",
+                arrayOf(start.toString(), end.toString())
+            ).use { it.moveToFirst() && it.getInt(0) > 0 }
+            if (rows.any { it.status == "يحتاج مراجعة" } || incompleteInbox) return "needs_review"
             val valid = rows.filter { it.status != "مكرر ملغي" }
             fun total(currency: String, direction: String): Double =
                 valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
