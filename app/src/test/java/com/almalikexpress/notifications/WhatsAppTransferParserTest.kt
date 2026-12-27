@@ -30,6 +30,14 @@ class WhatsAppTransferParserTest {
     }
 
     @Test
+    fun flagsIncomingTransferWithoutDateForManualReview() {
+        val parsed = WhatsAppTransferParser.parse(
+            "تم استلام حوالة واردة، المبلغ: 5,000 ريال يمني، رقم المرجع: WA-DATE-MISSING-01، المرسل: أحمد"
+        )
+        assertEquals(true, parsed?.dateMissing)
+    }
+
+    @Test
     fun doesNotTreatUnclearGenericTransferTextAsIncoming() {
         assertNull(WhatsAppTransferParser.parse(
             "تحويل مبلغ 5,000 ريال يمني، المرجع: WA-UNCLEAR-001"
