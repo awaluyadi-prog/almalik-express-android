@@ -53,6 +53,16 @@ class BankNotificationListener : NotificationListenerService() {
         super.onNotificationPosted(sbn)
         val extras = sbn?.notification?.extras ?: return
         val packageName = sbn.packageName.orEmpty()
+        // SMS is explicitly not a ledger source. Ignore common Android SMS clients before parsing.
+        if (packageName in setOf(
+                "com.google.android.apps.messaging",
+                "com.android.messaging",
+                "com.android.mms",
+                "com.samsung.android.messaging",
+                "com.miui.sms",
+                "com.coloros.mms",
+                "com.oneplus.mms"
+            )) return
         val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
         // MessagingStyle can contain conversation history. Process only the newest message;
         // never concatenate older messages, which could create a false amount/reference pair.
