@@ -603,7 +603,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             { changeStatus(op.id, "بانتظار التسليم") },
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
-                            false, {}, { audit = op }, { deleteTarget = op })
+                            false, {}, { audit = op }, { deleteTarget = op }, canDelete = database.canDeleteOperation(op.id))
                     }
                     if (inboxRows.isNotEmpty()) {
                         item { Text("إشعارات مالية لم يكتمل تحليلها", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
