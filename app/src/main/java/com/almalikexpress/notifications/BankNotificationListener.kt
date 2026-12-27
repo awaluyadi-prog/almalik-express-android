@@ -27,7 +27,6 @@ class BankNotificationListener : NotificationListenerService() {
             normalized.contains("ايزي كاش") || normalized.contains("easy cash") ||
                 normalized.contains("easycash") -> "إيزي كاش"
             normalized.contains("haseb") || normalized.contains("حاسب بايمنت") -> "Haseb Payment"
-            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b" -> "واتساب"
             else -> return
         }
         if (normalized.contains("شلن مشتريات") && normalized.contains("ايداع")) return
@@ -55,22 +54,29 @@ class BankNotificationListener : NotificationListenerService() {
         val extras = sbn?.notification?.extras ?: return
         val packageName = sbn.packageName.orEmpty()
         val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
-        // SMS is never a ledger source. Exclude common clients and packages explicitly named
-        // for SMS/MMS/messaging, while preserving WhatsApp's visible notifications.
-        val looksLikeSmsPackage = !isWhatsApp &&
-            Regex("""(^|[._])(sms|mms|messaging)([._]|$)""").containsMatchIn(packageName.lowercase())
-        val defaultSmsPackage = runCatching {
-            android.provider.Telephony.Sms.getDefaultSmsPackage(this)
-        }.getOrNull()
-        if (packageName == defaultSmsPackage || looksLikeSmsPackage || packageName in setOf(
-                "com.google.android.apps.messaging",
-                "com.android.messaging",
-                "com.android.mms",
-                "com.samsung.android.messaging",
-                "com.miui.sms",
-                "com.coloros.mms",
-                "com.oneplus.mms"
-            )) return
+        // SMS is never a ledger source. WhatsApp remains explicitly permitted.
+        if (!isWhatsApp) {
+            val defaultSmsPackage = runCatching {
+                android.provider.Telephony.Sms.getDefaultSmsPackage(this)
+            }.getOrNull()
+            val smsCapablePackages = runCatching {
+                packageManager.queryIntentActivities(
+                    android.content.Intent(
+                        android.content.Intent.ACTION_SENDTO,
+                        android.net.Uri.parse("smsto:")
+                    ),
+                    android.content.pm.PackageManager.MATCH_ALL
+                ).mapTo(mutableSetOf()) { it.activityInfo.packageName }
+            }.getOrDefault(emptySet())
+            val applicationLabel = runCatching {
+                packageManager.getApplicationLabel(
+                    packageManager.getApplicationInfo(packageName, 0)
+                ).toString()
+            }.getOrDefault("")
+            if (NotificationSourceFilter.isSmsSource(
+                    packageName, applicationLabel, defaultSmsPackage, smsCapablePackages
+                )) return
+        }
         // MessagingStyle can contain conversation history. Process only the newest message;
         // never concatenate older messages, which could create a false amount/reference pair.
         val newestWhatsAppMessage = if (isWhatsApp) runCatching {
