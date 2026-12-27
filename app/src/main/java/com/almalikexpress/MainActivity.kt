@@ -939,10 +939,12 @@ private fun closureReportText(record: ClosureRecord, operations: List<MoneyOpera
         append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\n\n")
         listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
             val currencyRows = valid.filter { it.currency == code }
+            val incomingRows = currencyRows.filter { it.direction == "وارد" }
+            val outgoingRows = currencyRows.filter { it.direction == "صادر" }
             append(label).append(" (").append(code).append(")\n")
-            append("الوارد: ").append(money(currencyRows.filter { it.direction == "وارد" }.sumOf { it.amount })).append("\n")
-            append("الصادر: ").append(money(currencyRows.filter { it.direction == "صادر" }.sumOf { it.amount })).append("\n")
-            append("عدد العمليات: ").append(currencyRows.size).append("\n")
+            append("الوارد: ").append(money(incomingRows.sumOf { it.amount })).append(" (").append(incomingRows.size).append(" عملية)").append("\n")
+            append("الصادر: ").append(money(outgoingRows.sumOf { it.amount })).append(" (").append(outgoingRows.size).append(" عملية)").append("\n")
+            append("إجمالي العمليات: ").append(currencyRows.size).append("\n")
         }
         append("\nتم التسليم: ").append(record.deliveredCount)
         append(" • بانتظار التسليم: ").append(record.pendingCount)
@@ -955,7 +957,10 @@ private fun closureReportText(record: ClosureRecord, operations: List<MoneyOpera
                 .append(operation.person).append(" | ")
                 .append(money(operation.amount)).append(" ").append(operation.currency)
                 .append(" | المرجع: ").append(operation.reference.ifBlank { "غير متوفر" })
-                .append(" | الحالة: ").append(operation.status).append("\n")
+                .append(" | الحالة: ").append(operation.status)
+                .append(" | التاريخ: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(operation.createdAt)))
+                .append(if (operation.note.isBlank()) "" else " | ملاحظة: " + operation.note)
+                .append("\n")
         }
     }
 }
@@ -1035,7 +1040,10 @@ private fun ReportHistoryCard(
                             "SAR" -> report.sarIn to report.sarOut
                             else -> report.usdIn to report.usdOut
                         }
-                        Text("$label: وارد ${money(pair.first)} • صادر ${money(pair.second)}")
+                        val currencyRows = reportOperations.filter { it.currency == code && it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+                        val incomingCount = currencyRows.count { it.direction == "وارد" }
+                        val outgoingCount = currencyRows.count { it.direction == "صادر" }
+                        Text("$label: وارد ${money(pair.first)} ($incomingCount) • صادر ${money(pair.second)} ($outgoingCount)")
                     }
                     Text("العمليات: ${report.operationCount} • تم التسليم: ${report.deliveredCount} • بانتظار التسليم: ${report.pendingCount}")
                     Text("تحتاج مراجعة: ${report.reviewCount} • مكرر ملغي: ${report.duplicateCount}")
