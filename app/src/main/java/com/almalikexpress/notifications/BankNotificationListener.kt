@@ -82,7 +82,10 @@ class BankNotificationListener : NotificationListenerService() {
             parts.distinct().joinToString("\n")
         }
         if (isWhatsApp) {
-            val parsed = WhatsAppTransferParser.parse(message) ?: run {\n                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())\n                return\n            }
+            val parsed = WhatsAppTransferParser.parse(message) ?: run {
+                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())
+                return
+            }
             val note = buildString {
                 append("مصدر الرسالة: واتساب")
                 if (parsed.sender.isNotBlank()) append("\nالطرف الآخر: ").append(parsed.sender)
@@ -159,7 +162,10 @@ class BankNotificationListener : NotificationListenerService() {
 
         val sharq = SharqNotificationParser.parse(message)
         if (sharq == null) {
-            val generic = BankFinancialNotificationParser.parse(message) ?: run {\n                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())\n                return\n            }
+            val generic = BankFinancialNotificationParser.parse(message) ?: run {
+                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())
+                return
+            }
             val genericNote = buildString {
                 append("نوع العملية: ").append(generic.direction)
                 append("\nالطرف الآخر: ").append(generic.party.ifBlank { "غير محدد" })
