@@ -16,6 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.KeyStore
 import com.almalikexpress.security.PinStore
+import com.almalikexpress.security.SecureDatabaseKey
+import net.sqlcipher.database.SQLiteDatabase as SqlCipherDatabase
 
 @RunWith(AndroidJUnit4::class)
 class LocalDatabaseInstrumentedTest {
@@ -525,6 +527,53 @@ class LocalDatabaseInstrumentedTest {
         assertFalse(edited.note.contains("بيانات الإشعار غير مكتملة"))
         assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
         assertEquals("بانتظار التسليم", database.listOperations().single().status)
+        database.close()
+    }
+
+    @Test
+    fun manualEntryCannotBeAddedToAnEarlierClosedMonth() {
+        val initial = LocalDatabase(context)
+        initial.close()
+
+        val previousMonth = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.MONTH, -1)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 12)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val periodKey = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+            .format(previousMonth.time)
+        val closedTimestamp = previousMonth.timeInMillis
+        val encryptedFile = context.getDatabasePath("almalik_express_secure.db")
+        val passphrase = SecureDatabaseKey.getOrCreate(context)
+        val encrypted = SqlCipherDatabase.openDatabase(
+            encryptedFile.absolutePath, passphrase, null, SqlCipherDatabase.OPEN_READWRITE
+        )
+        try {
+            encrypted.insertOrThrow("monthly_closures", null, ContentValues().apply {
+                put("month_key", periodKey)
+                put("yer_in", 0.0); put("yer_out", 0.0)
+                put("sar_in", 0.0); put("sar_out", 0.0)
+                put("usd_in", 0.0); put("usd_out", 0.0)
+                put("operation_count", 0); put("delivered_count", 0)
+                put("pending_count", 0); put("duplicate_count", 0)
+                put("closed_at", System.currentTimeMillis())
+            })
+        } finally {
+            encrypted.close()
+        }
+
+        val database = LocalDatabase(context)
+        assertThrows(IllegalStateException::class.java) {
+            database.addOperation(
+                "وارد", "محفظة شلن", "عملية بتاريخ مقفل", 100.0, "YER",
+                "CLOSED-HISTORY-001", "بانتظار التسليم", "",
+                createdAt = closedTimestamp
+            )
+        }
+        assertTrue(database.listOperations().isEmpty())
         database.close()
     }
 
