@@ -186,6 +186,7 @@ class BankFinancialNotificationParserTest {
         assertEquals(75000.0, parsed.amount, 0.0)
         assertEquals("YER", parsed.currency)
         assertEquals("582741963", parsed.reference)
+        assertEquals("صالح علي محمد", parsed.party)
         assertFalse(parsed.dateMissing)
     }
 }
