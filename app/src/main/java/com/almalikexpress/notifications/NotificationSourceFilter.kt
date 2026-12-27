@@ -20,7 +20,7 @@ object NotificationSourceFilter {
         "com.htc.sense.mms"
     )
     private val smsIdentity = Regex(
-        """(?i)(^|[._\\s-])(sms|mms|messaging|messages?)([._\\s-]|$)|رسائل|الرسائل|رسالة"""
+        """(?i)(^|[._\s-])(sms|mms|messaging|messages?)([._\s-]|$)|رسائل|الرسائل|رسالة"""
     )
 
     fun isSmsSource(
