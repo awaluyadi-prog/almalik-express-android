@@ -56,8 +56,16 @@ object BankFinancialNotificationParser {
             "أضيف إلى حسابك", "اضيف الى حسابك", "إضافة إلى الحساب", "تمت إضافة", "تمت اضافة",
             "تم استلام مبلغ", "حوالة واردة", "تحويل وارد", "تم إضافة رصيد"
         )
-        val outgoing = outgoingHints.any { lower.contains(canonical(it).lowercase(Locale.ROOT)) }
-        val incoming = incomingHints.any { lower.contains(canonical(it).lowercase(Locale.ROOT)) } ||
+        // A confirmed POS deposit is money received by the merchant. The words
+        // "عملية دفع مشتريات" describe the customer's payment, not a merchant debit.
+        val merchantPurchaseDeposit =
+            lower.contains("تم ايداع مبلغ") &&
+            lower.contains("حساب نقطة البيع") &&
+            lower.contains("مقابل عملية دفع مشتريات")
+        val outgoing = !merchantPurchaseDeposit &&
+            outgoingHints.any { lower.contains(canonical(it).lowercase(Locale.ROOT)) }
+        val incoming = merchantPurchaseDeposit ||
+            incomingHints.any { lower.contains(canonical(it).lowercase(Locale.ROOT)) } ||
             (source == "Haseb Payment" && lower.contains("مقابل مشتريات"))
         if (outgoing == incoming) return null
         val direction = if (outgoing) "صادر" else "وارد"
@@ -99,7 +107,7 @@ object BankFinancialNotificationParser {
         ).find(text)?.groupValues?.get(1).orEmpty()
 
         val partyLabels = if (direction == "وارد") {
-            """(?:المودع|اسم المودع|المرسل|اسم المرسل|من)"""
+            """(?:المودع|اسم المودع|المرسل|اسم المرسل|اسم العميل|العميل|المشتري|من)"""
         } else {
             """(?:التاجر|اسم التاجر|المتجر|اسم المتجر|المستفيد|الجهة|الدافع|اسم الدافع|من|merchant)"""
         }
