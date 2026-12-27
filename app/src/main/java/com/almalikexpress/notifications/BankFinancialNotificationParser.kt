@@ -115,14 +115,30 @@ object BankFinancialNotificationParser {
             """(?im)$partyLabels\s*[:：]\s*(.+?)(?=\s+(?:البيان|الغرض|المرجع|رقم\s+المرجع|رقم\s+السند|رقم\s+العملية|قيد|العمولة|الرصيد)\s*[:：]?|[,،\n]|$)"""
         ).find(text)?.groupValues?.get(1)?.trim()?.take(120).orEmpty()
 
-        val dateText = Regex("""(?:تاريخ\s*(?:السند|العملية|الإيداع|الايداع)|التاريخ)\s*[:：]?\s*([0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})""")
+        val dateText = Regex("""(?:تاريخ\s*(?:السند|العملية|الإيداع|الايداع)|التاريخ)\s*[:：]?\s*((?:[0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})|(?:20[0-9]{2}/[0-1]?[0-9]/[0-3]?[0-9]))""")
             .find(text)?.groupValues?.get(1)
-        val timeText = Regex("""(?:الوقت|الساعة)\s*[:：]?\s*([0-2]?[0-9]:[0-5][0-9])""")
-            .find(text)?.groupValues?.get(1)
+        val timeText = Regex("""(?:الوقت|الساعة)\s*[:：]?\s*([0-2]?[0-9]:[0-5][0-9])\s*([صم])?""")
+            .find(text)
+        val inlineDateTime = Regex("""التاريخ\s*[:：]?\s*(?:[0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2}|20[0-9]{2}/[0-1]?[0-9]/[0-3]?[0-9])\s*[-–]?\s*([0-2]?[0-9]:[0-5][0-9])\s*([صم])?""")
+            .find(text)
         val timestamp = dateText?.let { date ->
             runCatching {
-                val pattern = if (timeText == null) "d/M/yyyy" else "d/M/yyyy H:mm"
-                val value = if (timeText == null) date else "$date $timeText"
+                val rawTime = timeText?.groupValues?.get(1) ?: inlineDateTime?.groupValues?.get(1)
+                val period = timeText?.groupValues?.get(2) ?: inlineDateTime?.groupValues?.get(2)
+                val time = rawTime?.let {
+                    val pieces = it.split(":")
+                    var hour = pieces[0].toInt()
+                    if (period == "م" && hour in 1..11) hour += 12
+                    if (period == "ص" && hour == 12) hour = 0
+                    "%02d:%s".format(Locale.US, hour, pieces[1])
+                }
+                val pattern = when {
+                    date.startsWith("20") && time != null -> "yyyy/M/d H:mm"
+                    date.startsWith("20") -> "yyyy/M/d"
+                    time != null -> "d/M/yyyy H:mm"
+                    else -> "d/M/yyyy"
+                }
+                val value = if (time == null) date else "$date $time"
                 SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(value)?.time
             }.getOrNull()
         }
