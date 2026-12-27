@@ -59,7 +59,10 @@ class BankNotificationListener : NotificationListenerService() {
         // for SMS/MMS/messaging, while preserving WhatsApp's visible notifications.
         val looksLikeSmsPackage = !isWhatsApp &&
             Regex("""(^|[._])(sms|mms|messaging)([._]|$)""").containsMatchIn(packageName.lowercase())
-        if (looksLikeSmsPackage || packageName in setOf(
+        val defaultSmsPackage = runCatching {
+            android.provider.Telephony.Sms.getDefaultSmsPackage(this)
+        }.getOrNull()
+        if (packageName == defaultSmsPackage || looksLikeSmsPackage || packageName in setOf(
                 "com.google.android.apps.messaging",
                 "com.android.messaging",
                 "com.android.mms",
