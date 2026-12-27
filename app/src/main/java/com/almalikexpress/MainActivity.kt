@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.os.SystemClock
 import com.almalikexpress.security.PinStore
+import com.almalikexpress.security.MerchantProfileStore
 import com.almalikexpress.data.ClosureRecord
 import com.almalikexpress.data.LocalDatabase
 import com.almalikexpress.data.MoneyOperation
@@ -68,6 +69,8 @@ class MainActivity : FragmentActivity() {
 private fun AlmalikExpressApp(database: LocalDatabase) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var profileConfigured by remember { mutableStateOf(MerchantProfileStore.isConfigured(context)) }
+    var editingProfile by remember { mutableStateOf(false) }
     var pinConfigured by remember { mutableStateOf(PinStore.isConfigured(context)) }
     var unlocked by remember { mutableStateOf(!pinConfigured) }
     var backgroundAt by remember { mutableLongStateOf(0L) }
@@ -94,6 +97,11 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     when {
+        !profileConfigured -> MerchantProfileScreen(
+            required = true,
+            onCancel = {},
+            onSaved = { profileConfigured = MerchantProfileStore.isConfigured(context) }
+        )
         !pinConfigured -> PinGateScreen(
             setup = true,
             onSuccess = { pin ->
@@ -114,7 +122,12 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS,
             onBiometricSuccess = { unlocked = true }
         )
-        else -> MainDashboard(database, dashboardRefresh)
+        editingProfile -> MerchantProfileScreen(
+            required = false,
+            onCancel = { editingProfile = false },
+            onSaved = { editingProfile = false }
+        )
+        else -> MainDashboard(database, dashboardRefresh) { editingProfile = true }
     }
     }
 }
@@ -206,6 +219,55 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
 
 
 @Composable
+private fun MerchantProfileScreen(required: Boolean, onCancel: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(MerchantProfileStore.name(context)) }
+    var phone by remember { mutableStateOf(MerchantProfileStore.phone(context)) }
+    var email by remember { mutableStateOf(MerchantProfileStore.email(context)) }
+    var error by remember { mutableStateOf("") }
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Color(0xFF174A73),
+        secondary = Color(0xFFC49A35),
+        background = Color(0xFFF5F7FA)
+    )) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(10.dp))
+            Text(if (required) "بيانات التاجر - الإعداد الأول" else "تعديل بيانات التاجر", fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(value = name, onValueChange = { name = it; error = "" }, label = { Text("اسم التاجر (مطلوب)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("البريد الإلكتروني (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (error.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    when {
+                        name.isBlank() -> error = "اسم التاجر مطلوب."
+                        !MerchantProfileStore.save(context, name, phone, email) -> error = "تعذر حفظ البيانات محلياً؛ حاول مرة أخرى."
+                        else -> onSaved()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("حفظ البيانات") }
+            if (!required) {
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("إلغاء") }
+            }
+            Text("تُحفظ البيانات على هذا الهاتف فقط، دون ربط بحساب أو خدمة سحابية.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
     var oldPin by remember { mutableStateOf("") }
@@ -262,7 +324,7 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 }
 
 @Composable
-private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
+private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onEditProfile: () -> Unit = {}) {
     var rows by remember { mutableStateOf(database.listOperations()) }
     var inboxRows by remember { mutableStateOf(database.listUnparsedNotifications()) }
     var prefillSource by remember { mutableStateOf("محفظة شلن") }
@@ -538,6 +600,12 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                     val component = context.packageName + "/com.almalikexpress.notifications.BankNotificationListener"
                     val enabled = android.provider.Settings.Secure.getString(context.contentResolver, key)?.contains(component) == true
                     Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("بيانات التاجر", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("الاسم: ${MerchantProfileStore.name(context)}")
+                        if (MerchantProfileStore.phone(context).isNotBlank()) Text("الهاتف: ${MerchantProfileStore.phone(context)}")
+                        if (MerchantProfileStore.email(context).isNotBlank()) Text("البريد الإلكتروني: ${MerchantProfileStore.email(context)}")
+                        OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("تعديل بيانات التاجر") }
+                        Divider()
                         Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
                         Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
