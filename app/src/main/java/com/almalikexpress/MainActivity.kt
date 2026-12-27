@@ -934,28 +934,28 @@ private fun reportBounds(record: ClosureRecord): Pair<Long, Long>? {
 private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>): String {
     val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     return buildString {
-        append("الملك إكس برس\\n")
-        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\\n")
-        append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\\n\\n")
+        append("الملك إكس برس\n")
+        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\n")
+        append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\n\n")
         listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
             val currencyRows = valid.filter { it.currency == code }
-            append(label).append(" (").append(code).append(")\\n")
-            append("الوارد: ").append(money(currencyRows.filter { it.direction == "وارد" }.sumOf { it.amount })).append("\\n")
-            append("الصادر: ").append(money(currencyRows.filter { it.direction == "صادر" }.sumOf { it.amount })).append("\\n")
-            append("عدد العمليات: ").append(currencyRows.size).append("\\n")
+            append(label).append(" (").append(code).append(")\n")
+            append("الوارد: ").append(money(currencyRows.filter { it.direction == "وارد" }.sumOf { it.amount })).append("\n")
+            append("الصادر: ").append(money(currencyRows.filter { it.direction == "صادر" }.sumOf { it.amount })).append("\n")
+            append("عدد العمليات: ").append(currencyRows.size).append("\n")
         }
-        append("\\nتم التسليم: ").append(record.deliveredCount)
+        append("\nتم التسليم: ").append(record.deliveredCount)
         append(" • بانتظار التسليم: ").append(record.pendingCount)
         append(" • تحتاج مراجعة: ").append(record.reviewCount)
-        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\\n\\n")
-        append("تفاصيل العمليات:\\n")
-        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\\n")
+        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\n\n")
+        append("تفاصيل العمليات:\n")
+        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\n")
         operations.sortedBy { it.createdAt }.forEach { operation ->
             append(operation.direction).append(" | ").append(operation.source).append(" | ")
                 .append(operation.person).append(" | ")
                 .append(money(operation.amount)).append(" ").append(operation.currency)
                 .append(" | المرجع: ").append(operation.reference.ifBlank { "غير متوفر" })
-                .append(" | الحالة: ").append(operation.status).append("\\n")
+                .append(" | الحالة: ").append(operation.status).append("\n")
         }
     }
 }
