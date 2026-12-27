@@ -17,6 +17,7 @@ class BankNotificationListener : NotificationListenerService() {
             .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
             .replace(Regex("\\s+"), " ").trim()
         val source = when {
+            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b" -> "واتساب"
             normalized.contains("شلن") || normalized.contains("القطيبي") -> "محفظة شلن"
             normalized.contains("بنك الشرق") || normalized.contains("الشرق اليمني") ||
                 normalized.contains("الشرق موبايلي") || normalized.contains("ثواني كاش") ||
@@ -53,8 +54,12 @@ class BankNotificationListener : NotificationListenerService() {
         super.onNotificationPosted(sbn)
         val extras = sbn?.notification?.extras ?: return
         val packageName = sbn.packageName.orEmpty()
-        // SMS is explicitly not a ledger source. Ignore common Android SMS clients before parsing.
-        if (packageName in setOf(
+        val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+        // SMS is never a ledger source. Exclude common clients and packages explicitly named
+        // for SMS/MMS/messaging, while preserving WhatsApp's visible notifications.
+        val looksLikeSmsPackage = !isWhatsApp &&
+            Regex("""(^|[._])(sms|mms|messaging)([._]|$)""").containsMatchIn(packageName.lowercase())
+        if (looksLikeSmsPackage || packageName in setOf(
                 "com.google.android.apps.messaging",
                 "com.android.messaging",
                 "com.android.mms",
@@ -63,7 +68,6 @@ class BankNotificationListener : NotificationListenerService() {
                 "com.coloros.mms",
                 "com.oneplus.mms"
             )) return
-        val isWhatsApp = packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
         // MessagingStyle can contain conversation history. Process only the newest message;
         // never concatenate older messages, which could create a false amount/reference pair.
         val newestWhatsAppMessage = if (isWhatsApp) runCatching {
