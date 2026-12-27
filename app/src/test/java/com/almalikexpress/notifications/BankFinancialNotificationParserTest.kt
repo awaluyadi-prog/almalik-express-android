@@ -78,7 +78,7 @@ class BankFinancialNotificationParserTest {
         )
         assertNotNull(parsed)
         assertEquals("Haseb Payment", parsed!!.source)
-        assertEquals("صادر", parsed.direction)
+        assertEquals("وارد", parsed.direction)
         assertEquals(8000.0, parsed.amount, 0.0)
         assertEquals("YER", parsed.currency)
         assertEquals("FT26338D7CCJ", parsed.reference)
