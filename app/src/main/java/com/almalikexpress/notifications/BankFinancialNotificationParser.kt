@@ -66,7 +66,7 @@ object BankFinancialNotificationParser {
         // Normalize it before amount extraction so provider templates with no country suffix
         // follow the same deterministic path as explicit "ريال يمني" notifications.
         val amountText = text.replace(
-            Regex("ريال(?!\\\\s*(?:يمني|سعودي))"),
+            Regex("ريال(?!\\s*(?:يمني|سعودي))"),
             "ريال يمني"
         )
         val currency = "(ريال\\s*(?:يمني|سعودي)?|ر\\.ي|ر\\.س|دولار(?:\\s*أمريكي)?|USD|SAR|YER)"
