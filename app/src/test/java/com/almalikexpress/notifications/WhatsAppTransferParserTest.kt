@@ -37,3 +37,21 @@ class WhatsAppTransferParserTest {
         ))
     }
 }
+
+
+    @Test
+    fun parsesShellanMerchantPurchaseDepositForwardedFromPersonalWhatsApp() {
+        val parsed = WhatsAppTransferParser.parse(
+            """عزيزي التاجر: بلال غانم
+تم إيداع مبلغ 250.00 ريال سعودي في حساب نقطة البيع الخاص بكم، مقابل عملية دفع مشتريات من العميل: وليد احمد عبده.
+رقم المرجع: 89451203
+التاريخ: 2026/12/27 - 05:01 ص
+شكراً لاستخدامكم محفظة شلن"""
+        )
+        assertEquals("وارد", parsed?.direction)
+        assertEquals(250.0, parsed?.amount ?: 0.0, 0.0)
+        assertEquals("SAR", parsed?.currency)
+        assertEquals("89451203", parsed?.reference)
+        assertEquals("وليد احمد عبده", parsed?.sender)
+    }
+}
