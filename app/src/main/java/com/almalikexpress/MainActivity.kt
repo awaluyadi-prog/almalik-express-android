@@ -365,6 +365,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
     var confirmBulkDelivery by remember { mutableStateOf(false) }
     var changePinDialog by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<MoneyOperation?>(null) }
     val context = LocalContext.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
@@ -373,6 +374,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
     BackHandler(enabled = true) {
         when {
             confirmExit -> confirmExit = false
+            deleteTarget != null -> deleteTarget = null
             add -> { add = false; editing = null }
             audit != null -> audit = null
             changePinDialog -> changePinDialog = false
@@ -563,7 +565,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                                 { if (op.status == "يحتاج مراجعة") changeStatus(op.id, "بانتظار التسليم") else changeStatus(op.id, "يحتاج مراجعة") },
                                 { changeStatus(op.id, "مكرر ملغي") },
                                 { editing = op; addDirection = op.direction; add = true },
-                                (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op })
+                                (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op }, { deleteTarget = op })
                         }
                         if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
                     }
@@ -585,7 +587,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 }
                 if (page == "المراجعة والتعديل") {
                     item {
-                        Card {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("أكمل البيانات الناقصة واحفظ؛ إذا أصبحت العملية مكتملة وغير مكررة فستُعتمد تلقائياً وتنتقل إلى سجل العمليات. إذا بقي تعارض أو نقص فستظل للمراجعة.")
@@ -601,12 +603,12 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             { changeStatus(op.id, "بانتظار التسليم") },
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
-                            false, {}, { audit = op })
+                            false, {}, { audit = op }, { deleteTarget = op })
                     }
                     if (inboxRows.isNotEmpty()) {
                         item { Text("إشعارات مالية لم يكتمل تحليلها", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                         items(inboxRows, key = { "inbox-${it.id}" }) { alert ->
-                            Card {
+                            Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Text(alert.source, fontWeight = FontWeight.Bold)
                                     Text(alert.reason, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
@@ -687,7 +689,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             { changeStatus(op.id, "يحتاج مراجعة") },
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
-                            false, {}, { audit = op }, showSelection = true)
+                            false, {}, { audit = op }, { deleteTarget = op }, showSelection = true)
                     }
                 }
                 if (page == "التقارير") {
@@ -697,7 +699,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly, yearly) }
                 if (page == "الإقفالات") {
                     item {
-                        Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال اليومي", fontWeight = FontWeight.Bold)
                             Text(if (todayClosed) "تم إقفال اليوم." else "ملخص عمليات اليوم قبل الإقفال.")
                             listOf("YER", "SAR", "USD").forEach { code ->
@@ -715,7 +717,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         } }
                     }
                     item {
-                        Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال الشهري", fontWeight = FontWeight.Bold)
                             Text(if (monthClosed) "تم إقفال الشهر." else "ملخص عمليات الشهر؛ الإقفال متاح في آخر يوم منه.")
                             listOf("YER", "SAR", "USD").forEach { code ->
@@ -736,7 +738,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     val key = "enabled_notification_listeners"
                     val component = context.packageName + "/com.almalikexpress.notifications.BankNotificationListener"
                     val enabled = android.provider.Settings.Secure.getString(context.contentResolver, key)?.contains(component) == true
-                    Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("بيانات التاجر", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("الاسم: ${MerchantProfileStore.name(context)}")
                         if (MerchantProfileStore.phone(context).isNotBlank()) Text("الهاتف: ${MerchantProfileStore.phone(context)}")
@@ -776,6 +778,21 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
             dismissButton = {
                 TextButton(onClick = { confirmExit = false }) { Text("إلغاء") }
             }
+        )
+        if (deleteTarget != null) AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("حذف العملية") },
+            text = { Text("هل تريد حذف عملية ${deleteTarget!!.person} بمبلغ ${money(deleteTarget!!.amount)} ${deleteTarget!!.currency}؟ لا يمكن التراجع عن الحذف.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = deleteTarget
+                    deleteTarget = null
+                    val deleted = target?.let { database.deleteOperation(it.id) } == true
+                    message = if (deleted) "تم حذف العملية وتحديث السجل." else "تعذر الحذف؛ قد تكون العملية ضمن إقفال يومي أو شهري معتمد."
+                    reload()
+                }) { Text("تأكيد الحذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("إلغاء") } }
         )
         if (confirmBulkDelivery) AlertDialog(
             onDismissRequest = { confirmBulkDelivery = false },
@@ -843,7 +860,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
 
 @Composable
 private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<ClosureRecord>, yearly: List<ClosureRecord>) {
-    Card {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("أرشيف الإقفالات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -868,7 +885,7 @@ private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<Closure
 
 @Composable
 private fun ClosureRecordCard(record: ClosureRecord) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(record.periodKey, fontWeight = FontWeight.Bold)
@@ -931,27 +948,29 @@ private fun reportBounds(record: ClosureRecord): Pair<Long, Long>? {
     return start to calendar.timeInMillis
 }
 
-private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>): String {
+private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>, isClosed: Boolean): String {
     val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     return buildString {
-        append("ملك الكيف\n")
-        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\n")
-        append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\n\n")
+        append("ملك الكيف\\n")
+        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\\n")
+        append(if (isClosed) "الحالة: مقفل نهائياً\\n" else "الحالة: مؤقت وغير مقفل\\n")
+        if (isClosed) append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\\n")
+        append("\\n")
         listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
             val currencyRows = valid.filter { it.currency == code }
             val incomingRows = currencyRows.filter { it.direction == "وارد" }
             val outgoingRows = currencyRows.filter { it.direction == "صادر" }
-            append(label).append(" (").append(code).append(")\n")
-            append("الوارد: ").append(money(incomingRows.sumOf { it.amount })).append(" (").append(incomingRows.size).append(" عملية)").append("\n")
-            append("الصادر: ").append(money(outgoingRows.sumOf { it.amount })).append(" (").append(outgoingRows.size).append(" عملية)").append("\n")
-            append("إجمالي العمليات: ").append(currencyRows.size).append("\n")
+            append(label).append(" (").append(code).append(")\\n")
+            append("الوارد: ").append(money(incomingRows.sumOf { it.amount })).append(" (").append(incomingRows.size).append(" عملية)").append("\\n")
+            append("الصادر: ").append(money(outgoingRows.sumOf { it.amount })).append(" (").append(outgoingRows.size).append(" عملية)").append("\\n")
+            append("إجمالي العمليات: ").append(currencyRows.size).append("\\n")
         }
-        append("\nتم التسليم: ").append(record.deliveredCount)
+        append("\\nتم التسليم: ").append(record.deliveredCount)
         append(" • بانتظار التسليم: ").append(record.pendingCount)
         append(" • تحتاج مراجعة: ").append(record.reviewCount)
-        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\n\n")
-        append("تفاصيل العمليات:\n")
-        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\n")
+        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\\n\\n")
+        append("تفاصيل العمليات:\\n")
+        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\\n")
         operations.sortedBy { it.createdAt }.forEach { operation ->
             append(operation.direction).append(" | ").append(operation.source).append(" | ")
                 .append(operation.person).append(" | ")
@@ -960,7 +979,7 @@ private fun closureReportText(record: ClosureRecord, operations: List<MoneyOpera
                 .append(" | الحالة: ").append(operation.status)
                 .append(" | التاريخ: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(operation.createdAt)))
                 .append(if (operation.note.isBlank()) "" else " | ملاحظة: " + operation.note)
-                .append("\n")
+                .append("\\n")
         }
     }
 }
@@ -974,18 +993,57 @@ private fun ReportHistoryCard(
     val context = LocalContext.current
     var searchDate by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("الكل") }
-    var selectedReport by remember { mutableStateOf<ClosureRecord?>(null) }
-    val allReports = (daily + monthly)
-        .filter { selectedType == "الكل" || it.periodType == selectedType }
-        .filter { searchDate.isBlank() || it.periodKey.contains(searchDate.trim()) }
-        .sortedByDescending { it.closedAt }
+    var selectedReport by remember { mutableStateOf<Pair<ClosureRecord, Boolean>?>(null) }
+
+    fun previewRecord(periodType: String, periodKey: String): ClosureRecord {
+        val pattern = if (periodType == "يومي") "yyyy-MM-dd" else "yyyy-MM"
+        val start = SimpleDateFormat(pattern, Locale.US).parse(periodKey)!!.time
+        val calendar = java.util.Calendar.getInstance().apply { timeInMillis = start }
+        if (periodType == "يومي") calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        else calendar.add(java.util.Calendar.MONTH, 1)
+        val end = calendar.timeInMillis
+        val rows = operations.filter { it.createdAt >= start && it.createdAt < end }
+        val valid = rows.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+        fun total(currency: String, direction: String) =
+            valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
+        return ClosureRecord(
+            periodKey = periodKey,
+            periodType = periodType,
+            yerIn = total("YER", "وارد"), yerOut = total("YER", "صادر"),
+            sarIn = total("SAR", "وارد"), sarOut = total("SAR", "صادر"),
+            usdIn = total("USD", "وارد"), usdOut = total("USD", "صادر"),
+            operationCount = valid.size,
+            deliveredCount = valid.count { it.status == "تم التسليم" },
+            pendingCount = valid.count { it.status == "بانتظار التسليم" },
+            reviewCount = rows.count { it.status == "يحتاج مراجعة" },
+            duplicateCount = rows.count { it.status == "مكرر ملغي" },
+            closedAt = 0L
+        )
+    }
+
+    val closedDailyKeys = daily.map { it.periodKey }.toSet()
+    val closedMonthlyKeys = monthly.map { it.periodKey }.toSet()
+    val dailyPreviews = operations.map {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it.createdAt))
+    }.distinct().filter { it !in closedDailyKeys }.map { previewRecord("يومي", it) }
+    val monthlyPreviews = operations.map {
+        SimpleDateFormat("yyyy-MM", Locale.US).format(Date(it.createdAt))
+    }.distinct().filter { it !in closedMonthlyKeys }.map { previewRecord("شهري", it) }
+    val allReports = (daily.map { it to true } + monthly.map { it to true } +
+        dailyPreviews.map { it to false } + monthlyPreviews.map { it to false })
+        .filter { (record, _) -> selectedType == "الكل" || record.periodType == selectedType }
+        .filter { (record, _) -> searchDate.isBlank() || record.periodKey.contains(searchDate.trim()) }
+        .sortedByDescending { it.first.periodKey }
 
     Card(
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("سجل التقارير السابقة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("سجل التقارير", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("يعرض التقارير المؤقتة قبل الإقفال والتقارير النهائية بعد الإقفال.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = searchDate,
                 onValueChange = { searchDate = it },
@@ -1000,20 +1058,22 @@ private fun ReportHistoryCard(
             }
             Text("عدد التقارير: ${allReports.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (allReports.isEmpty()) {
-                Text("لا توجد تقارير مطابقة. تظهر التقارير بعد إقفال الفترات.")
+                Text("لا توجد عمليات أو تقارير مطابقة للفترة المحددة.")
             } else {
-                allReports.forEach { report ->
+                allReports.forEach { (report, isClosed) ->
                     Card(
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(report.periodKey, fontWeight = FontWeight.Bold)
-                                Text("تقرير ${report.periodType}", color = Color(0xFF8A6A1F))
+                                Text(if (isClosed) "مقفل نهائياً" else "غير مقفل • مؤقت",
+                                    color = if (isClosed) Color(0xFF18794E) else Color(0xFF9A6B13))
                             }
                             Text("العمليات: ${report.operationCount} • تم التسليم: ${report.deliveredCount} • بانتظار التسليم: ${report.pendingCount}")
-                            TextButton(onClick = { selectedReport = report }) { Text("فتح التقرير كاملاً") }
+                            TextButton(onClick = { selectedReport = report to isClosed }) { Text("فتح التقرير كاملاً") }
                         }
                     }
                 }
@@ -1021,7 +1081,7 @@ private fun ReportHistoryCard(
         }
     }
 
-    selectedReport?.let { report ->
+    selectedReport?.let { (report, isClosed) ->
         val bounds = reportBounds(report)
         val reportOperations = bounds?.let { (start, end) ->
             operations.filter { it.createdAt >= start && it.createdAt < end }.sortedBy { it.createdAt }
@@ -1034,6 +1094,8 @@ private fun ReportHistoryCard(
                     Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text(if (isClosed) "حالة التقرير: مقفل نهائياً" else "حالة التقرير: مؤقت وغير مقفل",
+                        color = if (isClosed) Color(0xFF18794E) else Color(0xFF9A6B13), fontWeight = FontWeight.Bold)
                     listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
                         val pair = when (code) {
                             "YER" -> report.yerIn to report.yerOut
@@ -1062,7 +1124,7 @@ private fun ReportHistoryCard(
                     val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(android.content.Intent.EXTRA_SUBJECT, "تقرير ملك الكيف ${report.periodKey}")
-                        putExtra(android.content.Intent.EXTRA_TEXT, closureReportText(report, reportOperations))
+                        putExtra(android.content.Intent.EXTRA_TEXT, closureReportText(report, reportOperations, isClosed))
                     }
                     context.startActivity(android.content.Intent.createChooser(intent, "مشاركة التقرير"))
                 }) { Text("مشاركة التقرير") }
@@ -1118,7 +1180,7 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
         set(java.util.Calendar.DAY_OF_MONTH, 1)
         add(java.util.Calendar.MONTH, 1)
     }.timeInMillis
-    Card {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("التقرير اليومي والشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("تصفية حسب المصدر", fontWeight = FontWeight.SemiBold)
@@ -1173,6 +1235,7 @@ private fun OperationCard(
     selected: Boolean,
     onSelect: (Boolean) -> Unit,
     onAudit: () -> Unit,
+    onDelete: () -> Unit,
     showSelection: Boolean = false
 ) {
     val date = remember(operation.createdAt) {
@@ -1214,6 +1277,7 @@ private fun OperationCard(
                     }
                 }
             }
+            TextButton(onClick = onDelete) { Text("حذف", color = MaterialTheme.colorScheme.error) }
         }
     }
 }
