@@ -700,14 +700,17 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (it.moveToFirst()) return false
                 }
             }
-            val previousTimestamp = old.getAsString("created_at")?.toLongOrNull()
             val previousReference = old.getAsString("reference") ?: ""
             val previousSource = old.getAsString("source") ?: ""
-            // Saving the edit is an explicit operator review: remove generic parser warnings,
-            // while preserving unresolved duplicate-reference and closed-period warnings.
+            // Saving the edited date field is the operator's explicit confirmation of the
+            // displayed timestamp, even when it matches the phone-received fallback minute.
+            // Clear date-parser warnings after this review, but retain duplicate/closed-period warnings.
             var effectiveNote = note
                 .replace("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.", "")
                 .replace("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.", "")
+                .replace("تاريخ أو وقت العملية غير ظاهر؛ يلزم التحقق اليدوي.", "")
+                .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
                 .replace(Regex("\\s*•\\s*•\\s*"), " • ")
                 .trim().trim('•').trim()
             if (reference.isNotBlank()) {
@@ -715,15 +718,6 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             }
             if (reference != previousReference || source != previousSource) {
                 effectiveNote = effectiveNote.replace("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.", "").trim()
-            }
-            val dateMinuteChanged = previousTimestamp?.let {
-                Math.floorDiv(it, 60_000L) != Math.floorDiv(createdAt, 60_000L)
-            } == true
-            if (dateMinuteChanged) {
-                effectiveNote = effectiveNote
-                    .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
-                    .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
-                    .trim()
             }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
