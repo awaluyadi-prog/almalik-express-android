@@ -152,5 +152,6 @@ class BankFinancialNotificationParserTest {
         assertEquals(250.0, parsed.amount, 0.0)
         assertEquals("SAR", parsed.currency)
         assertEquals("89451203", parsed.reference)
+        assertEquals(false, parsed.dateMissing)
     }
 }
