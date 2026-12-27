@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,6 +135,15 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
 }
 
 @Composable
+private fun BrandMark() {
+    Image(
+        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+        contentDescription = "شعار الملك إكس برس",
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+@Composable
 private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUseBiometric: Boolean = false, onBiometricSuccess: () -> Unit = {}) {
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -148,6 +159,10 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(76.dp)) {
+                BrandMark()
+            }
+            Spacer(Modifier.height(10.dp))
             Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
             Text(if (setup) "أنشئ رمز حماية من 6 أرقام" else "أدخل رمز الحماية لفتح التطبيق")
@@ -468,9 +483,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             color = Color(0xFF0A2450),
                             modifier = Modifier.size(58.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("♛", color = Color(0xFFE2B84B), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                            }
+                            BrandMark()
                         }
                         Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
                         Text("إدارة العمليات والحسابات", fontSize = 12.sp, color = Color(0xFF647989))
@@ -533,9 +546,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF0A2450), modifier = Modifier.size(42.dp)) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("♛", color = Color(0xFFE2B84B), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                }
+                                BrandMark()
                             }
                             TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF0A2450), fontWeight = FontWeight.Bold) }
                         }
