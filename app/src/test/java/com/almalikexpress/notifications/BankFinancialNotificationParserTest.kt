@@ -49,7 +49,7 @@ class BankFinancialNotificationParserTest {
 
     @Test fun parsesApprovedHasebPurchaseAsIncomingAndLeavesMissingPartyForReview() {
         val parsed = BankFinancialNotificationParser.parse(
-            "Haseb Payment - مبلغ 8,000 مقابل مشتريات ملك الكيف المرجع FT26338D7CCJ"
+            "Haseb Payment - مبلغ 8,000 ريال مقابل مشتريات ملك الكيف المرجع FT26338D7CCJ"
         )
         assertNotNull(parsed)
         assertEquals("وارد", parsed!!.direction)
