@@ -77,6 +77,23 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun incompleteNotificationPreventsDailyClosureUntilSavedOrReviewed() {
+        val database = LocalDatabase(context)
+        assertTrue(database.saveUnparsedNotification(
+            source = "محفظة شلن",
+            rawText = "إيداع مبلغ غير مكتمل",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "INCOMPLETE-CLOSURE-001",
+            reason = "يلزم استكمال البيانات"
+        ))
+        assertEquals("needs_review", database.closeToday())
+        val alert = database.listUnparsedNotifications().single()
+        assertTrue(database.deleteUnparsedNotification(alert.id))
+        assertEquals("closed", database.closeToday())
+        database.close()
+    }
+
+    @Test
     fun rejectsUnsupportedCurrenciesAndInvalidAmounts() {
         val database = LocalDatabase(context)
         assertThrows(IllegalArgumentException::class.java) {
