@@ -682,6 +682,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         return result
     }
 
+    fun canDeleteOperation(id: Long): Boolean = !isOperationDayClosed(database, id)
+
     /** Deletes an operation only while its day and month are still open. */
     fun deleteOperation(id: Long): Boolean {
         val db = database
