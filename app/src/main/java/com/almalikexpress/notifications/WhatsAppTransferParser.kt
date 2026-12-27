@@ -6,7 +6,8 @@ import java.util.Locale
 data class ParsedWhatsAppTransfer(
     val sender: String, val amount: Double, val currency: String,
     val reference: String, val createdAt: Long, val originalText: String,
-    val direction: String
+    val direction: String,
+    val dateMissing: Boolean
 )
 
 /**
@@ -78,7 +79,8 @@ object WhatsAppTransferParser {
 
         return ParsedWhatsAppTransfer(
             sender, amount, currency, reference,
-            timestamp ?: System.currentTimeMillis(), raw, direction
+            timestamp ?: System.currentTimeMillis(), raw, direction,
+            dateMissing = timestamp == null
         )
     }
 
