@@ -414,6 +414,37 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun exactOutgoingBankAndWhatsAppMatchIsKeptAsOneOperation() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-CROSS-001",
+            createdAt = now,
+            note = "إشعار البنك الصادر",
+            source = "بنك الكريمي",
+            direction = "صادر"
+        ))
+        assertFalse(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-CROSS-001",
+            createdAt = now,
+            note = "إشعار واتساب الصادر",
+            source = "واتساب",
+            direction = "صادر"
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertEquals("صادر", operations.single().direction)
+        assertTrue(operations.single().note.contains("إشعار واتساب الصادر"))
+        database.close()
+    }
+
+    @Test
     fun outgoingNotificationIsStoredAsOutgoingNotIncoming() {
         val database = LocalDatabase(context)
         assertTrue(database.addIncomingNotification(
