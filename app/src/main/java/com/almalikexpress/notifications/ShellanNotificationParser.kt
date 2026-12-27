@@ -8,6 +8,7 @@ data class ParsedShellanTransfer(
     val recipient: String,
     val walletPhone: String,
     val amount: Double,
+    val currency: String,
     val reference: String,
     val createdAt: Long,
     val dateMissing: Boolean,
@@ -20,16 +21,28 @@ object ShellanNotificationParser {
         val text = normalizeDigits(raw)
             .replace('٬', ',')
             .replace('٫', '.')
+        val canonical = text.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        if (canonical.contains("شلن مشتريات") && canonical.contains("ايداع")) return null
         if (!text.contains("تم تحويل مبلغ وقدره") || !text.contains("محفظة شلن")) return null
+        if (!(text.contains("إلى حسابكم") || text.contains("الى حسابكم"))) return null
+        if (listOf("تم خصم", "عملية شراء", "تمت عملية دفع", "تم ارسال حوالة", "تم إرسال حوالة", "حوالة صادرة", "تحويل صادر", "سحب مبلغ", "مشتريات")
+                .any { text.contains(it) }) return null
 
         fun field(label: String): String? {
             val regex = Regex("(?is)"+Regex.escape(label)+"\\s*:\\s*\\[?([^\\]\\r\\n•]+)")
             return regex.find(text)?.groupValues?.getOrNull(1)?.trim()?.trimEnd(']', ' ').orEmpty().ifBlank { null }
         }
 
-        val amountText = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*ريال")
-            .find(text)?.groupValues?.getOrNull(1) ?: return null
-        val amount = amountText.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        val amountMatch = Regex("(?is)مبلغ\\s*وقدره\\s*:\\s*\\[?([0-9,]+(?:\\.[0-9]+)?)\\s*(ريال\\s*(?:يمني|سعودي)|ر\\.ي|ر\\.س|دولار(?:\\s*أمريكي)?|YER|SAR|USD)")
+            .find(text) ?: return null
+        val amount = amountMatch.groupValues[1].replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        val currencyLabel = amountMatch.groupValues[2]
+        val currency = when {
+            currencyLabel.contains("سعودي") || currencyLabel.equals("ر.س") || currencyLabel.equals("SAR", true) -> "SAR"
+            currencyLabel.contains("دولار") || currencyLabel.equals("USD", true) -> "USD"
+            currencyLabel.contains("يمني") || currencyLabel.equals("ر.ي") || currencyLabel.equals("YER", true) -> "YER"
+            else -> return null
+        }
         val recipient = field("اسم المستلم").orEmpty()
         val phone = field("رقم المحفظة / الهاتف").orEmpty()
         val reference = field("رقم المرجع / العملية").orEmpty()
@@ -50,6 +63,7 @@ object ShellanNotificationParser {
             recipient = recipient,
             walletPhone = phone,
             amount = amount,
+            currency = currency,
             reference = reference,
             createdAt = timestamp,
             dateMissing = parsedTimestamp == null,

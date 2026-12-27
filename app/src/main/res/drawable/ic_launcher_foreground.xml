@@ -4,13 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#C49A35"
-        android:pathData="M20,68 L27,31 L44,49 L54,20 L65,49 L82,31 L89,68 Z" />
-    <path
-        android:fillColor="#F2D58A"
-        android:pathData="M20,72 L89,72 L89,81 L20,81 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,57 L40,57 L40,63 L34,63 Z M51,43 L57,43 L57,63 L51,63 Z M68,57 L74,57 L74,63 L68,63 Z" />
+    <!-- Gold frame -->
+    <path android:fillColor="#D5A638"
+        android:pathData="M13,13 H95 V95 H13 Z" />
+    <path android:fillColor="#0A2450"
+        android:pathData="M18,18 H90 V90 H18 Z" />
+    <!-- Crown -->
+    <path android:fillColor="#F0C75E"
+        android:pathData="M27,38 L35,27 L46,38 L54,22 L63,38 L75,27 L82,38 L77,52 L32,52 Z" />
+    <path android:fillColor="#D5A638"
+        android:pathData="M31,55 H78 V60 H31 Z" />
+    <!-- Transfer receipt -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,59 H70 V84 L66,81 L62,84 L58,81 L54,84 L50,81 L46,84 L42,81 L38,84 Z" />
+    <path android:fillColor="#0A2450"
+        android:pathData="M45,65 H63 V68 H45 Z M45,72 H59 V75 H45 Z" />
+    <!-- Transfer arrows -->
+    <path android:fillColor="#F0C75E"
+        android:pathData="M25,67 H36 V63 L43,70 L36,77 V73 H25 Z" />
+    <path android:fillColor="#F0C75E"
+        android:pathData="M83,77 H72 V81 L65,74 L72,67 V71 H83 Z" />
 </vector>

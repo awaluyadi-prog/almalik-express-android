@@ -16,6 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.KeyStore
 import com.almalikexpress.security.PinStore
+import com.almalikexpress.security.SecureDatabaseKey
+import net.sqlcipher.database.SQLiteDatabase as SqlCipherDatabase
 
 @RunWith(AndroidJUnit4::class)
 class LocalDatabaseInstrumentedTest {
@@ -77,6 +79,43 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun operationDeletionWorksOnlyBeforeDailyClosure() {
+        val database = LocalDatabase(context)
+        val removableId = database.addOperation(
+            "وارد", "محفظة شلن", "عملية قابلة للحذف", 1000.0, "YER",
+            "DELETE-OPEN-001", "بانتظار التسليم", ""
+        )
+        assertTrue(database.deleteOperation(removableId))
+        assertTrue(database.listOperations().isEmpty())
+
+        val protectedId = database.addOperation(
+            "وارد", "محفظة شلن", "عملية محمية", 2000.0, "YER",
+            "DELETE-CLOSED-001", "بانتظار التسليم", ""
+        )
+        assertEquals("closed", database.closeToday())
+        assertFalse(database.deleteOperation(protectedId))
+        assertEquals(1, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
+    fun incompleteNotificationPreventsDailyClosureUntilSavedOrReviewed() {
+        val database = LocalDatabase(context)
+        assertTrue(database.saveUnparsedNotification(
+            source = "محفظة شلن",
+            rawText = "إيداع مبلغ غير مكتمل",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "INCOMPLETE-CLOSURE-001",
+            reason = "يلزم استكمال البيانات"
+        ))
+        assertEquals("needs_review", database.closeToday())
+        val alert = database.listUnparsedNotifications().single()
+        assertTrue(database.deleteUnparsedNotification(alert.id))
+        assertEquals("closed", database.closeToday())
+        database.close()
+    }
+
+    @Test
     fun rejectsUnsupportedCurrenciesAndInvalidAmounts() {
         val database = LocalDatabase(context)
         assertThrows(IllegalArgumentException::class.java) {
@@ -103,6 +142,30 @@ class LocalDatabaseInstrumentedTest {
         )
         assertTrue(service.exported)
         assertEquals(android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE, service.permission)
+    }
+
+    @Test
+    fun incompleteFinancialNotificationsAreQueuedOnceForManualReview() {
+        val database = LocalDatabase(context)
+        val inserted = database.saveUnparsedNotification(
+            source = "واتساب",
+            rawText = "إشعار إيداع بمبلغ غير واضح",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "incomplete-test-fingerprint",
+            reason = "صيغة غير مكتملة"
+        )
+        assertTrue(inserted)
+        assertFalse(database.saveUnparsedNotification(
+            source = "واتساب",
+            rawText = "إشعار إيداع بمبلغ غير واضح",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "incomplete-test-fingerprint",
+            reason = "صيغة غير مكتملة"
+        ))
+        assertEquals(1, database.listUnparsedNotifications().size)
+        assertTrue(database.deleteUnparsedNotification(database.listUnparsedNotifications().single().id))
+        assertTrue(database.listUnparsedNotifications().isEmpty())
+        database.close()
     }
 
     @Test
@@ -330,6 +393,208 @@ class LocalDatabaseInstrumentedTest {
         assertEquals(1, migrated.listOperations().size)
         assertEquals("MIGRATION-001", migrated.listOperations().single().reference)
         migrated.close()
+    }
+
+    @Test
+    fun exactBankAndWhatsAppMatchIsKeptAsOneIncomingOperation() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-001", now,
+            "إشعار البنك الأصلي", "بنك الكريمي"
+        ))
+        assertFalse(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-001", now,
+            "نص واتساب الأصلي", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertTrue(operations.single().note.contains("نص واتساب الأصلي"))
+        assertTrue(operations.single().note.contains("واتساب"))
+        database.close()
+    }
+
+    @Test
+    fun bankAndWhatsAppSameReferenceWithDifferentAmountRequiresReview() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-002", now,
+            "إشعار البنك", "بنك الكريمي"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5500.0, "YER", "CROSS-SOURCE-002", now,
+            "إشعار واتساب متعارض", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(2, operations.size)
+        assertEquals("يحتاج مراجعة", operations.first().status)
+        assertTrue(operations.first().note.contains("تعارض أو تعدد مرشحين"))
+        database.close()
+    }
+
+    @Test
+    fun sameReferenceOnDifferentDaysIsNotMergedAcrossSources() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-003", now,
+            "إشعار البنك اليوم", "بنك الكريمي"
+        ))
+        assertTrue(database.addIncomingNotification(
+            "مرسل معروف", 5000.0, "YER", "CROSS-SOURCE-003", now + 24L * 60L * 60L * 1000L,
+            "إشعار واتساب في يوم آخر", "واتساب"
+        ))
+        val operations = database.listOperations()
+        assertEquals(2, operations.size)
+        assertEquals("يحتاج مراجعة", operations.first().status)
+        assertTrue(operations.first().note.contains("تعارض أو تعدد مرشحين"))
+        database.close()
+    }
+
+    @Test
+    fun exactOutgoingBankAndWhatsAppMatchIsKeptAsOneOperation() {
+        val database = LocalDatabase(context)
+        val now = System.currentTimeMillis()
+        assertTrue(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-CROSS-001",
+            createdAt = now,
+            note = "إشعار البنك الصادر",
+            source = "بنك الكريمي",
+            direction = "صادر"
+        ))
+        assertFalse(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-CROSS-001",
+            createdAt = now,
+            note = "إشعار واتساب الصادر",
+            source = "واتساب",
+            direction = "صادر"
+        ))
+        val operations = database.listOperations()
+        assertEquals(1, operations.size)
+        assertEquals("صادر", operations.single().direction)
+        assertTrue(operations.single().note.contains("إشعار واتساب الصادر"))
+        database.close()
+    }
+
+    @Test
+    fun outgoingNotificationIsStoredAsOutgoingNotIncoming() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "المستفيد",
+            amount = 2500.0,
+            currency = "YER",
+            reference = "OUTGOING-WA-001",
+            createdAt = System.currentTimeMillis(),
+            note = "اختبار عملية صادرة",
+            source = "واتساب",
+            direction = "صادر"
+        ))
+        val operation = database.listOperations().single()
+        assertEquals("صادر", operation.direction)
+        assertEquals("بانتظار التسليم", operation.status)
+        database.close()
+    }
+
+    @Test
+    fun manuallyCompletedNotificationIsSavedDirectlyToOperationsWithOriginalTime() {
+        val database = LocalDatabase(context)
+        val receivedAt = System.currentTimeMillis() - 120_000L
+        val id = database.addOperation(
+            direction = "وارد",
+            source = "واتساب",
+            person = "مرسل مكتمل يدوياً",
+            amount = 4200.0,
+            currency = "YER",
+            reference = "MANUAL-INBOX-001",
+            status = "بانتظار التسليم",
+            note = "تم استكمال بيانات الإشعار يدوياً",
+            createdAt = receivedAt
+        )
+        val operation = database.listOperations().single()
+        assertEquals(id, operation.id)
+        assertEquals("بانتظار التسليم", operation.status)
+        assertEquals(receivedAt, operation.createdAt)
+        assertEquals("وارد", operation.direction)
+        database.close()
+    }
+
+    @Test
+    fun manuallyEditedIncompleteNotificationCanBeApproved() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "مرسل معروف",
+            amount = 3200.0,
+            currency = "YER",
+            reference = "MANUAL-REVIEW-001",
+            createdAt = System.currentTimeMillis(),
+            note = "بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.",
+            source = "واتساب",
+            requiresReview = true
+        ))
+        val operation = database.listOperations().single()
+        assertTrue(database.updateOperation(
+            operation.id, operation.direction, operation.source, "مرسل تم التحقق منه",
+            operation.amount, operation.currency, operation.reference, operation.note, operation.createdAt
+        ))
+        val edited = database.listOperations().single()
+        assertFalse(edited.note.contains("بيانات الإشعار غير مكتملة"))
+        assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertEquals("بانتظار التسليم", database.listOperations().single().status)
+        database.close()
+    }
+
+    @Test
+    fun manualEntryCannotBeAddedToAnEarlierClosedMonth() {
+        val initial = LocalDatabase(context)
+        initial.close()
+
+        val previousMonth = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.MONTH, -1)
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 12)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val periodKey = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+            .format(previousMonth.time)
+        val closedTimestamp = previousMonth.timeInMillis
+        val encryptedFile = context.getDatabasePath("almalik_express_secure.db")
+        val passphrase = SecureDatabaseKey.getOrCreate(context)
+        val encrypted = SqlCipherDatabase.openDatabase(
+            encryptedFile.absolutePath, passphrase, null, SqlCipherDatabase.OPEN_READWRITE
+        )
+        try {
+            encrypted.insertOrThrow("monthly_closures", null, ContentValues().apply {
+                put("month_key", periodKey)
+                put("yer_in", 0.0); put("yer_out", 0.0)
+                put("sar_in", 0.0); put("sar_out", 0.0)
+                put("usd_in", 0.0); put("usd_out", 0.0)
+                put("operation_count", 0); put("delivered_count", 0)
+                put("pending_count", 0); put("duplicate_count", 0)
+                put("closed_at", System.currentTimeMillis())
+            })
+        } finally {
+            encrypted.close()
+        }
+
+        val database = LocalDatabase(context)
+        assertThrows(IllegalStateException::class.java) {
+            database.addOperation(
+                "وارد", "محفظة شلن", "عملية بتاريخ مقفل", 100.0, "YER",
+                "CLOSED-HISTORY-001", "بانتظار التسليم", "",
+                createdAt = closedTimestamp
+            )
+        }
+        assertTrue(database.listOperations().isEmpty())
+        database.close()
     }
 
     private fun clearTestDatabaseAndKey() {

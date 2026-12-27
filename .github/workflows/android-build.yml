@@ -1,8 +1,11 @@
 name: Android debug build and device tests
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "release/notification-ingestion-v1" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: almalik-express-android-${{ github.ref }}
@@ -39,6 +42,15 @@ jobs:
           gradle-version: "8.9"
       - name: Run unit tests
         run: gradle --no-daemon --console=plain --stacktrace testDebugUnitTest
+      - name: Upload unit test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: almalik-express-unit-test-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
       - name: Build debug APK
         run: gradle --no-daemon --console=plain --stacktrace assembleDebug
       - uses: actions/upload-artifact@v4

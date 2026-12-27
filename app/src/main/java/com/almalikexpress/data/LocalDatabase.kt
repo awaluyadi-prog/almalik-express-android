@@ -7,6 +7,11 @@ import net.sqlcipher.database.SQLiteOpenHelper
 import com.almalikexpress.security.SecureDatabaseKey
 import java.io.File
 
+data class UnparsedNotification(
+    val id: Long, val source: String, val rawText: String,
+    val receivedAt: Long, val fingerprint: String, val reason: String
+)
+
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
     val amount: Double, val currency: String, val reference: String,
@@ -33,7 +38,7 @@ data class ClosureRecord(
     val duplicateCount: Int, val closedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 6) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 7) {
     private val database: SQLiteDatabase
 
     init {
@@ -204,6 +209,21 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createEditAuditTable(db)
         createDailyClosuresTable(db)
         createMonthlyClosuresTable(db)
+        createNotificationInboxTable(db)
+    }
+
+    private fun createNotificationInboxTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS notification_inbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source TEXT NOT NULL,
+                raw_text TEXT NOT NULL,
+                received_at INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                UNIQUE(source, fingerprint)
+            )
+        """.trimIndent())
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -272,6 +292,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
         if (oldVersion < 5) createDailyClosuresTable(db)
         if (oldVersion < 6) createMonthlyClosuresTable(db)
+        if (oldVersion < 7) createNotificationInboxTable(db)
     }
 
     private fun dayBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
@@ -323,7 +344,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
                 )
             }
-            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val incompleteInbox = db.rawQuery(
+                "SELECT COUNT(*) FROM notification_inbox WHERE received_at>=? AND received_at<?",
+                arrayOf(start.toString(), end.toString())
+            ).use { it.moveToFirst() && it.getInt(0) > 0 }
+            if (rows.any { it.status == "يحتاج مراجعة" } || incompleteInbox) return "needs_review"
             val valid = rows.filter { it.status != "مكرر ملغي" }
             fun total(currency: String, direction: String): Double =
                 valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
@@ -415,7 +440,11 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (cursor.isNull(cursor.getColumnIndexOrThrow("delivered_at"))) null else cursor.getLong(cursor.getColumnIndexOrThrow("delivered_at"))
                 )
             }
-            if (rows.any { it.status == "يحتاج مراجعة" }) return "needs_review"
+            val incompleteInbox = db.rawQuery(
+                "SELECT COUNT(*) FROM notification_inbox WHERE received_at>=? AND received_at<?",
+                arrayOf(start.toString(), end.toString())
+            ).use { it.moveToFirst() && it.getInt(0) > 0 }
+            if (rows.any { it.status == "يحتاج مراجعة" } || incompleteInbox) return "needs_review"
             val valid = rows.filter { it.status != "مكرر ملغي" }
             fun total(currency: String, direction: String): Double =
                 valid.filter { it.currency == currency && it.direction == direction }.sumOf { it.amount }
@@ -446,40 +475,52 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     private fun validOperationFields(direction: String, source: String, person: String, amount: Double, currency: String): Boolean =
         direction in setOf("وارد", "صادر") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
             person.isNotBlank() && amount.isFinite() && amount > 0.0 &&
             currency in setOf("YER", "SAR", "USD")
 
     fun addOperation(
         direction: String, source: String, person: String, amount: Double,
-        currency: String, reference: String, status: String, note: String
+        currency: String, reference: String, status: String, note: String,
+        createdAt: Long = System.currentTimeMillis()
     ): Long {
         require(validOperationFields(direction, source, person, amount, currency)) {
             "تحقق من نوع العملية والمصدر والاسم والمبلغ والعملة."
         }
         val expectedStatus = if (reference.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم"
         require(status == expectedStatus) { "حالة العملية لا تطابق اكتمال بياناتها." }
-        if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
-        if (reference.isNotBlank()) {
-            database.query("operations", arrayOf("id"), "source=? AND reference=?",
-                arrayOf(source, reference), null, null, null).use {
-                if (it.moveToFirst()) throw IllegalArgumentException("رقم الحوالة مسجل مسبقاً لهذا المصدر.")
+        val db = database
+        db.beginTransaction()
+        try {
+            if (isOperationTimestampClosed(db, createdAt)) {
+                throw IllegalStateException("الفترة المحددة للعملية مقفلة ولا يمكن إضافة عمليات إليها.")
             }
+            if (reference.isNotBlank()) {
+                db.query("operations", arrayOf("id"), "source=? AND reference=?",
+                    arrayOf(source, reference), null, null, null).use {
+                    if (it.moveToFirst()) throw IllegalArgumentException("رقم الحوالة مسجل مسبقاً لهذا المصدر.")
+                }
+            }
+            val values = ContentValues().apply {
+                put("direction", direction); put("source", source); put("person", person)
+                put("amount", amount); put("currency", currency); put("reference", reference)
+                put("created_at", createdAt)
+                put("status", status)
+                put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
+            }
+            val id = db.insertOrThrow("operations", null, values)
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
         }
-        val values = ContentValues().apply {
-            put("direction", direction); put("source", source); put("person", person)
-            put("amount", amount); put("currency", currency); put("reference", reference)
-            put("created_at", System.currentTimeMillis())
-            put("status", status)
-            put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
-        }
-        return database.insertOrThrow("operations", null, values)
     }
 
 
     /**
-     * Stores every parsed incoming notification locally. Repeated source/reference values
-     * are retained in review so the operator can resolve them as corrected data or duplicates.
+     * Stores parsed notifications locally. Cross-source incoming confirmation is merged only
+     * when reference, amount, currency, direction, and a 15-minute time window agree.
+     * Same-source repeats and ambiguous/conflicting candidates remain available for review.
      */
     fun addIncomingNotification(
         person: String,
@@ -489,34 +530,87 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createdAt: Long,
         note: String,
         source: String = "محفظة شلن",
-        requiresReview: Boolean = false
+        requiresReview: Boolean = false,
+        direction: String = "وارد"
     ): Boolean {
-        require(amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
+        require(direction in setOf("وارد", "صادر") &&
+            amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب")) {
             "بيانات المبلغ أو العملة أو المصدر غير صالحة."
         }
         val db = database
         db.beginTransaction()
         try {
             var duplicateReference = false
+            var crossSourceConflict = false
             if (reference.isNotBlank()) {
-                db.query("operations", arrayOf("id"), "source=? AND reference=?",
-                    arrayOf(source, reference), null, null, null).use {
-                    duplicateReference = it.moveToFirst()
+                db.query("operations", arrayOf("id", "source", "amount", "currency", "note", "created_at", "direction", "person"),
+                    "reference=? AND status<>?", arrayOf(reference, "مكرر ملغي"), null, null, "id DESC").use { c ->
+                    val matches = mutableListOf<Pair<Long, String>>()
+                    while (c.moveToNext()) {
+                        val existingId = c.getLong(0)
+                        val existingSource = c.getString(1)
+                        val existingAmount = c.getDouble(2)
+                        val existingCurrency = c.getString(3)
+                        val existingNote = c.getString(4).orEmpty()
+                        val existingCreatedAt = c.getLong(5)
+                        val existingDirection = c.getString(6)
+                        val existingPerson = c.getString(7)
+                        val withinMatchWindow = kotlin.math.abs(existingCreatedAt - createdAt) <= 15L * 60L * 1000L
+                        if (existingSource == source) {
+                            duplicateReference = true
+                            continue
+                        }
+                        val isBankWhatsAppPair =
+                            (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment")) ||
+                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب"))
+                        if (isBankWhatsAppPair &&
+                            existingDirection == direction &&
+                            withinMatchWindow &&
+                            existingAmount == amount &&
+                            existingCurrency == currency &&
+                            existingPerson == person
+                        ) {
+                            matches += existingId to existingNote
+                        } else {
+                            // A shared reference with any non-matching candidate is ambiguous.
+                            // Do not merge one apparently matching row while ignoring another.
+                            crossSourceConflict = true
+                        }
+                    }
+                    if (matches.size == 1 && !crossSourceConflict && !duplicateReference) {
+                        val (matchedId, previousNote) = matches.single()
+                        val confirmation = "وصل تأكيد للعملية نفسها من مصدر إضافي: $source (المرجع $reference).\n$note"
+                        if (!previousNote.contains(confirmation)) {
+                            val updated = db.update("operations", ContentValues().apply {
+                                put("note", listOf(previousNote, confirmation).filter { it.isNotBlank() }.joinToString(" • "))
+                            }, "id=?", arrayOf(matchedId.toString()))
+                            if (updated == 1) {
+                                db.setTransactionSuccessful()
+                                return false
+                            }
+                        } else {
+                            db.setTransactionSuccessful()
+                            return false
+                        }
+                    } else if (matches.size > 1) {
+                        crossSourceConflict = true
+                    }
                 }
             }
             // Never mutate a closed snapshot: retain late notifications for review instead.
             val closedPeriod = isOperationTimestampClosed(db, createdAt)
-            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference
+            val needsReview = requiresReview || person.isBlank() || reference.isBlank() || closedPeriod || duplicateReference || crossSourceConflict
             val reviewReasons = buildList {
                 if (requiresReview) add("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.")
                 if (reference.isBlank()) add("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.")
                 if (duplicateReference) add("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.")
-                if (closedPeriod) add("إشعار وارد لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
+                if (crossSourceConflict) add("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.")
+                if (closedPeriod) add("إشعار لفترة مقفلة؛ يتطلب مراجعة ولا يغيّر كشف الإقفال.")
             }
             val reviewNote = (listOf(note) + reviewReasons).filter { it.isNotBlank() }.joinToString(" • ")
             val values = ContentValues().apply {
-                put("direction", "وارد")
+                put("direction", direction)
                 put("source", source)
                 put("person", person.ifBlank { "غير محدد" })
                 put("amount", amount)
@@ -533,6 +627,40 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             db.endTransaction()
         }
     }
+
+    fun saveUnparsedNotification(
+        source: String, rawText: String, receivedAt: Long, fingerprint: String, reason: String
+    ): Boolean {
+        require(source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
+            rawText.isNotBlank() && fingerprint.isNotBlank()) {
+            "بيانات الإشعار غير المكتمل غير صالحة."
+        }
+        return database.insertWithOnConflict("notification_inbox", null, ContentValues().apply {
+            put("source", source)
+            put("raw_text", rawText)
+            put("received_at", receivedAt)
+            put("fingerprint", fingerprint)
+            put("reason", reason)
+        }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
+    fun listUnparsedNotifications(): List<UnparsedNotification> {
+        val result = mutableListOf<UnparsedNotification>()
+        database.query("notification_inbox", null, null, null, null, null, "received_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) result += UnparsedNotification(
+                c.getLong(c.getColumnIndexOrThrow("id")),
+                c.getString(c.getColumnIndexOrThrow("source")),
+                c.getString(c.getColumnIndexOrThrow("raw_text")),
+                c.getLong(c.getColumnIndexOrThrow("received_at")),
+                c.getString(c.getColumnIndexOrThrow("fingerprint")),
+                c.getString(c.getColumnIndexOrThrow("reason"))
+            )
+        }
+        return result
+    }
+
+    fun deleteUnparsedNotification(id: Long): Boolean =
+        database.delete("notification_inbox", "id=?", arrayOf(id.toString())) == 1
 
     fun listOperations(): List<MoneyOperation> {
         val result = mutableListOf<MoneyOperation>()
@@ -554,6 +682,25 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         return result
     }
 
+    fun canDeleteOperation(id: Long): Boolean = !isOperationDayClosed(database, id)
+
+    /** Deletes an operation only while its day and month are still open. */
+    fun deleteOperation(id: Long): Boolean {
+        val db = database
+        db.beginTransaction()
+        try {
+            if (isOperationDayClosed(db, id)) return false
+            val deleted = db.delete("operations", "id=?", arrayOf(id.toString()))
+            if (deleted != 1) return false
+            db.delete("operation_audit", "operation_id=?", arrayOf(id.toString()))
+            db.delete("operation_edit_audit", "operation_id=?", arrayOf(id.toString()))
+            db.setTransactionSuccessful()
+            return true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun updateOperation(id: Long, direction: String, source: String, person: String, amount: Double, currency: String, reference: String, note: String, createdAt: Long): Boolean {
         if (!validOperationFields(direction, source, person, amount, currency)) return false
         val db = database
@@ -572,21 +719,24 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                     if (it.moveToFirst()) return false
                 }
             }
-            val previousTimestamp = old.getAsString("created_at")?.toLongOrNull()
             val previousReference = old.getAsString("reference") ?: ""
             val previousSource = old.getAsString("source") ?: ""
+            // Saving the edited date field is the operator's explicit confirmation of the
+            // displayed timestamp, even when it matches the phone-received fallback minute.
+            // Clear date-parser warnings after this review, but retain duplicate/closed-period warnings.
             var effectiveNote = note
+                .replace("بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.", "")
+                .replace("تعارض أو تعدد مرشحين بين إشعار البنك وواتساب؛ لا يتم الدمج التلقائي.", "")
+                .replace("تاريخ أو وقت العملية غير ظاهر؛ يلزم التحقق اليدوي.", "")
+                .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                .replace(Regex("\\s*•\\s*•\\s*"), " • ")
+                .trim().trim('•').trim()
             if (reference.isNotBlank()) {
                 effectiveNote = effectiveNote.replace("رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.", "").trim()
             }
             if (reference != previousReference || source != previousSource) {
                 effectiveNote = effectiveNote.replace("رقم المرجع مكرر لهذا المصدر؛ تحقق من العملية ثم اختر مكرر ملغي إذا كانت مكررة.", "").trim()
-            }
-            val dateMinuteChanged = previousTimestamp?.let {
-                Math.floorDiv(it, 60_000L) != Math.floorDiv(createdAt, 60_000L)
-            } == true
-            if (dateMinuteChanged) {
-                effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
             }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
@@ -681,21 +831,28 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             if (!allowedTransition || oldStatus == status) return false
             if (oldStatus == "يحتاج مراجعة" && status == "بانتظار التسليم") {
                 var reviewReady = false
-                db.query("operations", arrayOf("person", "reference", "note"), "id=?",
+                db.query("operations", arrayOf("direction", "source", "person", "amount", "currency", "reference", "note"), "id=?",
                     arrayOf(id.toString()), null, null, null).use { c ->
                     if (c.moveToFirst()) {
-                        val person = c.getString(0)
-                        val reference = c.getString(1)
-                        val note = c.getString(2)
+                        val direction = c.getString(0)
+                        val source = c.getString(1)
+                        val person = c.getString(2)
+                        val amount = c.getDouble(3)
+                        val currency = c.getString(4)
+                        val reference = c.getString(5)
+                        val note = c.getString(6)
                         val unresolvedMarkers = listOf(
                             "تاريخ الإشعار غير مكتمل",
                             "تاريخ الإشعار غير صالح",
+                            "تاريخ العملية غير مكتمل",
+                            "تاريخ العملية غير صالح",
                             "رقم المرجع غير موجود",
                             "رقم المرجع مكرر",
                             "فترة مقفلة"
                         )
-                        reviewReady = person.isNotBlank() && person != "غير محدد" &&
-                            reference.isNotBlank() && unresolvedMarkers.none { note.contains(it) }
+                        reviewReady = validOperationFields(direction, source, person, amount, currency) &&
+                            person != "غير محدد" && reference.isNotBlank() &&
+                            unresolvedMarkers.none { note.contains(it) }
                     }
                 }
                 if (!reviewReady) return false
