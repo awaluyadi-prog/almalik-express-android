@@ -154,4 +154,38 @@ class BankFinancialNotificationParserTest {
         assertEquals("89451203", parsed.reference)
         assertEquals(false, parsed.dateMissing)
     }
+
+    @Test fun parsesKuraimiDepositWithDateTimeLabel() {
+        val parsed = BankFinancialNotificationParser.parse("""
+            بنك الكريمي الإسلامي
+            تم إيداع مبلغ 125,000 ريال يمني في حسابكم.
+            اسم المودع: أحمد محمد حسن
+            رقم المرجع: 628194735
+            تاريخ ووقت التحويل: 28/12/2026 - 02:15
+        """.trimIndent())
+        assertNotNull(parsed)
+        assertEquals("بنك الكريمي", parsed!!.source)
+        assertEquals("وارد", parsed.direction)
+        assertEquals(125000.0, parsed.amount, 0.0)
+        assertEquals("YER", parsed.currency)
+        assertEquals("628194735", parsed.reference)
+        assertFalse(parsed.dateMissing)
+    }
+
+    @Test fun parsesSharqDepositWithTimeBeforeDate() {
+        val parsed = BankFinancialNotificationParser.parse("""
+            بنك الشرق
+            تم إيداع مبلغ 75,000 ريال يمني في حسابكم بنجاح.
+            اسم المحول: صالح علي محمد
+            رقم العملية: 582741963
+            تاريخ التحويل: 02:25 28/12/2026
+        """.trimIndent())
+        assertNotNull(parsed)
+        assertEquals("بنك الشرق اليمني", parsed!!.source)
+        assertEquals("وارد", parsed.direction)
+        assertEquals(75000.0, parsed.amount, 0.0)
+        assertEquals("YER", parsed.currency)
+        assertEquals("582741963", parsed.reference)
+        assertFalse(parsed.dateMissing)
+    }
 }
