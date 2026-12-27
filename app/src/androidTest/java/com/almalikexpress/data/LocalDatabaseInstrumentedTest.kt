@@ -79,6 +79,26 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun operationDeletionWorksOnlyBeforeDailyClosure() {
+        val database = LocalDatabase(context)
+        val removableId = database.addOperation(
+            "وارد", "محفظة شلن", "عملية قابلة للحذف", 1000.0, "YER",
+            "DELETE-OPEN-001", "بانتظار التسليم", ""
+        )
+        assertTrue(database.deleteOperation(removableId))
+        assertTrue(database.listOperations().isEmpty())
+
+        val protectedId = database.addOperation(
+            "وارد", "محفظة شلن", "عملية محمية", 2000.0, "YER",
+            "DELETE-CLOSED-001", "بانتظار التسليم", ""
+        )
+        assertEquals("closed", database.closeToday())
+        assertFalse(database.deleteOperation(protectedId))
+        assertEquals(1, database.listOperations().size)
+        database.close()
+    }
+
+    @Test
     fun incompleteNotificationPreventsDailyClosureUntilSavedOrReviewed() {
         val database = LocalDatabase(context)
         assertTrue(database.saveUnparsedNotification(
