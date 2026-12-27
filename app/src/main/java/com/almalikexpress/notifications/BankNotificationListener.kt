@@ -119,7 +119,32 @@ class BankNotificationListener : NotificationListenerService() {
             return
         }
 
-        val sharq = SharqNotificationParser.parse(message) ?: return
+        val sharq = SharqNotificationParser.parse(message)
+        if (sharq == null) {
+            val generic = BankFinancialNotificationParser.parse(message) ?: return
+            val genericNote = buildString {
+                append("نوع العملية: ").append(generic.direction)
+                append("\\nالطرف الآخر: ").append(generic.party.ifBlank { "غير محدد" })
+                if (generic.reference.isBlank()) append("\\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
+                if (generic.dateMissing) append("\\nتاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+                if (generic.party.isBlank()) append("\\nاسم الطرف الآخر غير ظاهر؛ يلزم استكماله يدوياً.")
+                append("\\nنص الإشعار الأصلي:\\n").append(generic.originalText)
+            }
+            runCatching {
+                withLocalDatabase { db -> db.addIncomingNotification(
+                    person = generic.party.ifBlank { "غير محدد" },
+                    amount = generic.amount,
+                    currency = generic.currency,
+                    reference = generic.reference,
+                    createdAt = generic.createdAt,
+                    note = genericNote,
+                    source = generic.source,
+                    requiresReview = generic.dateMissing || generic.reference.isBlank() || generic.party.isBlank(),
+                    direction = generic.direction
+                ) }
+            }
+            return
+        }
         val sharqNote = buildString {
             append("المستلم: ").append(sharq.recipient.ifBlank { "غير محدد" })
             append("\nالمرسل: ").append(sharq.sender.ifBlank { "غير محدد" })
