@@ -124,11 +124,11 @@ class BankNotificationListener : NotificationListenerService() {
             val generic = BankFinancialNotificationParser.parse(message) ?: return
             val genericNote = buildString {
                 append("نوع العملية: ").append(generic.direction)
-                append("\\nالطرف الآخر: ").append(generic.party.ifBlank { "غير محدد" })
-                if (generic.reference.isBlank()) append("\\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
-                if (generic.dateMissing) append("\\nتاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
-                if (generic.party.isBlank()) append("\\nاسم الطرف الآخر غير ظاهر؛ يلزم استكماله يدوياً.")
-                append("\\nنص الإشعار الأصلي:\\n").append(generic.originalText)
+                append("\nالطرف الآخر: ").append(generic.party.ifBlank { "غير محدد" })
+                if (generic.reference.isBlank()) append("\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
+                if (generic.dateMissing) append("\nتاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.")
+                if (generic.party.isBlank()) append("\nاسم الطرف الآخر غير ظاهر؛ يلزم استكماله يدوياً.")
+                append("\nنص الإشعار الأصلي:\n").append(generic.originalText)
             }
             runCatching {
                 withLocalDatabase { db -> db.addIncomingNotification(
