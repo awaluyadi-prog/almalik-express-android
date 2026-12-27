@@ -534,6 +534,13 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                         Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
                         Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
+                        Text("لتحسين استمرار الالتقاط في الخلفية، اجعل استخدام البطارية للتطبيق غير مقيّد من إعدادات الهاتف.", fontSize = 12.sp)
+                        OutlinedButton(onClick = {
+                            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = android.net.Uri.parse("package:${context.packageName}")
+                            }
+                            context.startActivity(intent)
+                        }, modifier = Modifier.fillMaxWidth()) { Text("إعداد تشغيل التطبيق في الخلفية والبطارية") }
                         Divider()
                         Text("حماية التطبيق", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("قفل تلقائي بعد دقيقة من انتقال التطبيق إلى الخلفية. البصمة متاحة إذا كان الهاتف يدعمها.")
