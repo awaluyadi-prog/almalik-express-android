@@ -432,7 +432,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                                             editing = null
                                             pendingInboxId = alert.id
                                             prefillSource = alert.source
-                                            prefillNote = "إشعار أصلي يحتاج استكمال البيانات:\\n${alert.rawText}"
+                                            prefillNote = "إشعار أصلي يحتاج استكمال البيانات:\n${alert.rawText}"
                                             addDirection = ""
                                             add = true
                                         }) { Text("استكمال كعملية") }
