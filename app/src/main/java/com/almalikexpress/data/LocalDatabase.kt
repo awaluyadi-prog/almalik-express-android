@@ -7,6 +7,11 @@ import net.sqlcipher.database.SQLiteOpenHelper
 import com.almalikexpress.security.SecureDatabaseKey
 import java.io.File
 
+data class UnparsedNotification(
+    val id: Long, val source: String, val rawText: String,
+    val receivedAt: Long, val fingerprint: String, val reason: String
+)
+
 data class MoneyOperation(
     val id: Long, val direction: String, val source: String, val person: String,
     val amount: Double, val currency: String, val reference: String,
@@ -33,7 +38,7 @@ data class ClosureRecord(
     val duplicateCount: Int, val closedAt: Long
 )
 
-class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 6) {
+class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABASE_NAME, null, 7) {
     private val database: SQLiteDatabase
 
     init {
@@ -204,6 +209,21 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         createEditAuditTable(db)
         createDailyClosuresTable(db)
         createMonthlyClosuresTable(db)
+        createNotificationInboxTable(db)
+    }
+
+    private fun createNotificationInboxTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS notification_inbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source TEXT NOT NULL,
+                raw_text TEXT NOT NULL,
+                received_at INTEGER NOT NULL,
+                fingerprint TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                UNIQUE(source, fingerprint)
+            )
+        """.trimIndent())
     }
 
     private fun createAuditTable(db: SQLiteDatabase) {
@@ -272,6 +292,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         if (oldVersion < 4) db.execSQL("ALTER TABLE operations ADD COLUMN delivered_at INTEGER")
         if (oldVersion < 5) createDailyClosuresTable(db)
         if (oldVersion < 6) createMonthlyClosuresTable(db)
+        if (oldVersion < 7) createNotificationInboxTable(db)
     }
 
     private fun dayBounds(timestamp: Long = System.currentTimeMillis()): Pair<Long, Long> {
@@ -587,6 +608,40 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
             db.endTransaction()
         }
     }
+
+    fun saveUnparsedNotification(
+        source: String, rawText: String, receivedAt: Long, fingerprint: String, reason: String
+    ): Boolean {
+        require(source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment") &&
+            rawText.isNotBlank() && fingerprint.isNotBlank()) {
+            "بيانات الإشعار غير المكتمل غير صالحة."
+        }
+        return database.insertWithOnConflict("notification_inbox", null, ContentValues().apply {
+            put("source", source)
+            put("raw_text", rawText)
+            put("received_at", receivedAt)
+            put("fingerprint", fingerprint)
+            put("reason", reason)
+        }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
+
+    fun listUnparsedNotifications(): List<UnparsedNotification> {
+        val result = mutableListOf<UnparsedNotification>()
+        database.query("notification_inbox", null, null, null, null, null, "received_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) result += UnparsedNotification(
+                c.getLong(c.getColumnIndexOrThrow("id")),
+                c.getString(c.getColumnIndexOrThrow("source")),
+                c.getString(c.getColumnIndexOrThrow("raw_text")),
+                c.getLong(c.getColumnIndexOrThrow("received_at")),
+                c.getString(c.getColumnIndexOrThrow("fingerprint")),
+                c.getString(c.getColumnIndexOrThrow("reason"))
+            )
+        }
+        return result
+    }
+
+    fun deleteUnparsedNotification(id: Long): Boolean =
+        database.delete("notification_inbox", "id=?", arrayOf(id.toString())) == 1
 
     fun listOperations(): List<MoneyOperation> {
         val result = mutableListOf<MoneyOperation>()
