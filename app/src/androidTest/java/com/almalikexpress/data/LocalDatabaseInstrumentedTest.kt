@@ -106,6 +106,30 @@ class LocalDatabaseInstrumentedTest {
     }
 
     @Test
+    fun incompleteFinancialNotificationsAreQueuedOnceForManualReview() {
+        val database = LocalDatabase(context)
+        val inserted = database.saveUnparsedNotification(
+            source = "واتساب",
+            rawText = "إشعار إيداع بمبلغ غير واضح",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "incomplete-test-fingerprint",
+            reason = "صيغة غير مكتملة"
+        )
+        assertTrue(inserted)
+        assertFalse(database.saveUnparsedNotification(
+            source = "واتساب",
+            rawText = "إشعار إيداع بمبلغ غير واضح",
+            receivedAt = System.currentTimeMillis(),
+            fingerprint = "incomplete-test-fingerprint",
+            reason = "صيغة غير مكتملة"
+        ))
+        assertEquals(1, database.listUnparsedNotifications().size)
+        assertTrue(database.deleteUnparsedNotification(database.listUnparsedNotifications().single().id))
+        assertTrue(database.listUnparsedNotifications().isEmpty())
+        database.close()
+    }
+
+    @Test
     fun pinCanBeChangedAndOldPinStopsWorking() {
         PinStore.save(context, "123456")
         assertTrue(PinStore.verify(context, "123456"))
