@@ -446,7 +446,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
 
     private fun validOperationFields(direction: String, source: String, person: String, amount: Double, currency: String): Boolean =
         direction in setOf("وارد", "صادر") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب") &&
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب") &&
             person.isNotBlank() && amount.isFinite() && amount > 0.0 &&
             currency in setOf("YER", "SAR", "USD")
 
@@ -495,7 +495,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
     ): Boolean {
         require(direction in setOf("وارد", "صادر") &&
             amount.isFinite() && amount > 0.0 && currency in setOf("YER", "SAR", "USD") &&
-            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "واتساب")) {
+            source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب")) {
             "بيانات المبلغ أو العملة أو المصدر غير صالحة."
         }
         val db = database
@@ -522,8 +522,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                             continue
                         }
                         val isBankWhatsAppPair =
-                            (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")) ||
-                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي"))
+                            (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment")) ||
+                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment"))
                         if (direction == "وارد" && isBankWhatsAppPair &&
                             existingDirection == direction &&
                             withinMatchWindow &&
