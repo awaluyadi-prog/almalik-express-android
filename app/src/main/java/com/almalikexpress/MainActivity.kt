@@ -584,27 +584,33 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
             onSaved = { changePinDialog = false; message = "تم تغيير رمز الحماية." }
         )
         if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
-            defaultSource = prefillSource, initialNote = prefillNote,
+            defaultSource = prefillSource, initialNote = prefillNote, requireReference = pendingInboxId != null,
             onDismiss = { add = false; editing = null; pendingInboxId = null; prefillNote = "" },
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
-                    runCatching { database.addOperation(d, src, person, amount, currency, ref, if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note) }
-                        .onSuccess {
-                            message = if (ref.isBlank()) "تم حفظ العملية في قسم المراجعة؛ استكمل رقم المرجع لاعتمادها." else "تم حفظ العملية."
-                            pendingInboxId?.let { database.deleteUnparsedNotification(it) }
-                            pendingInboxId = null
-                            prefillNote = ""
-                        }
-                        .onFailure { message = it.message ?: "تعذر حفظ العملية."; pendingInboxId = null; prefillNote = "" }
+                    val inboxId = pendingInboxId
+                    runCatching {
+                        database.addOperation(d, src, person, amount, currency, ref,
+                            if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note, createdAt)
+                    }.onSuccess {
+                        message = "تم اعتماد العملية وإضافتها إلى سجل العمليات."
+                        inboxId?.let { database.deleteUnparsedNotification(it) }
+                        pendingInboxId = null
+                        prefillNote = ""
+                        add = false
+                        reload()
+                    }.onFailure {
+                        message = it.message ?: "تعذر حفظ العملية."
+                    }
                 } else {
                     val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
                     message = when {
-                        changed -> "تم حفظ تعديلات العملية."
+                        changed -> "تم حفظ التعديلات؛ اعتمد العملية من قائمة المراجعة إذا بقيت حالتها قيد المراجعة."
                         ref.isNotBlank() && rows.any { it.id != editing!!.id && it.source == src && it.reference == ref } -> "رقم الحوالة موجود مسبقاً لهذا المصدر."
                         else -> "لم يتم التعديل؛ قد تكون الفترة مقفلة أو العملية غير موجودة."
                     }
+                    if (changed) { add = false; editing = null; reload() }
                 }
-                add = false; editing = null; reload()
             })
     }
 }
@@ -833,6 +839,7 @@ private fun AddOperationDialog(
     defaultDirection: String = "وارد",
     defaultSource: String = "محفظة شلن",
     initialNote: String = "",
+    requireReference: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String, String, String, Double, String, String, String, Long) -> Unit
 ) {
@@ -893,6 +900,7 @@ private fun AddOperationDialog(
                 }.getOrNull()
                 when {
                     person.isBlank() -> error = "أدخل اسم المرسل أو المستفيد."
+                    requireReference && reference.isBlank() -> error = "أدخل رقم الحوالة أو المرجع حتى تُعتمد العملية وتظهر في سجل العمليات."
                     parsed == null || parsed <= 0.0 -> error = "أدخل مبلغاً صحيحاً أكبر من صفر."
                     parsedDate == null -> error = "أدخل تاريخاً صحيحاً بالصيغة yyyy/MM/dd HH:mm."
                     else -> onSave(direction, source, person.trim(), parsed, currency, reference.trim(), note.trim(), parsedDate)
