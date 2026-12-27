@@ -263,6 +263,10 @@ private fun ChangePinDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 @Composable
 private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var rows by remember { mutableStateOf(database.listOperations()) }
+    var inboxRows by remember { mutableStateOf(database.listUnparsedNotifications()) }
+    var prefillSource by remember { mutableStateOf("محفظة شلن") }
+    var prefillNote by remember { mutableStateOf("") }
+    var pendingInboxId by remember { mutableStateOf<Long?>(null) }
     var page by remember { mutableStateOf("الرئيسية") }
     var add by remember { mutableStateOf(false) }
     var addDirection by remember { mutableStateOf("وارد") }
@@ -300,7 +304,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
             else -> confirmExit = true
         }
     }
-    fun reload() { rows = database.listOperations(); refresh++ }
+    fun reload() { rows = database.listOperations(); inboxRows = database.listUnparsedNotifications(); refresh++ }
     LaunchedEffect(externalRefresh, page) { reload() }
     fun changeStatus(id: Long, status: String) {
         val changed = database.updateStatus(id, status)
@@ -406,7 +410,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             }
                         }
                     }
-                    if (visible.isEmpty()) item { Text("لا توجد حوالات تحتاج إلى مراجعة حالياً.") }
+                    if (visible.isEmpty() && inboxRows.isEmpty()) item { Text("لا توجد حوالات أو إشعارات تحتاج إلى مراجعة حالياً.") }
                     else items(visible, key = { it.id }) { op ->
                         OperationCard(op,
                             { },
@@ -414,6 +418,32 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
                             false, {}, { audit = op })
+                    }
+                    if (inboxRows.isNotEmpty()) {
+                        item { Text("إشعارات مالية لم يكتمل تحليلها", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                        items(inboxRows, key = { "inbox-${it.id}" }) { alert ->
+                            Card {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(alert.source, fontWeight = FontWeight.Bold)
+                                    Text(alert.reason, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                    Text(alert.rawText, fontSize = 12.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = {
+                                            editing = null
+                                            pendingInboxId = alert.id
+                                            prefillSource = alert.source
+                                            prefillNote = "إشعار أصلي يحتاج استكمال البيانات:\\n${alert.rawText}"
+                                            addDirection = ""
+                                            add = true
+                                        }) { Text("استكمال كعملية") }
+                                        TextButton(onClick = {
+                                            database.deleteUnparsedNotification(alert.id)
+                                            reload()
+                                        }) { Text("إغلاق بعد المراجعة") }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
@@ -554,11 +584,17 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
             onSaved = { changePinDialog = false; message = "تم تغيير رمز الحماية." }
         )
         if (add) AddOperationDialog(initial = editing, defaultDirection = addDirection,
-            onDismiss = { add = false; editing = null },
+            defaultSource = prefillSource, initialNote = prefillNote,
+            onDismiss = { add = false; editing = null; pendingInboxId = null; prefillNote = "" },
             onSave = { d, src, person, amount, currency, ref, note, createdAt ->
                 if (editing == null) {
                     runCatching { database.addOperation(d, src, person, amount, currency, ref, if (ref.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم", note) }
-                        .onSuccess { message = if (ref.isBlank()) "تم حفظ العملية في قسم المراجعة؛ استكمل رقم المرجع لاعتمادها." else "تم حفظ العملية." }
+                        .onSuccess {
+                            message = if (ref.isBlank()) "تم حفظ العملية في قسم المراجعة؛ استكمل رقم المرجع لاعتمادها." else "تم حفظ العملية."
+                            pendingInboxId?.let { database.deleteUnparsedNotification(it) }
+                            pendingInboxId = null
+                            prefillNote = ""
+                        }
                         .onFailure { message = it.message ?: "تعذر حفظ العملية." }
                 } else {
                     val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
