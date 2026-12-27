@@ -565,7 +565,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                                 { if (op.status == "يحتاج مراجعة") changeStatus(op.id, "بانتظار التسليم") else changeStatus(op.id, "يحتاج مراجعة") },
                                 { changeStatus(op.id, "مكرر ملغي") },
                                 { editing = op; addDirection = op.direction; add = true },
-                                (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op }, { deleteTarget = op })
+                                (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op }, { deleteTarget = op }, canDelete = database.canDeleteOperation(op.id))
                         }
                         if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
                     }
@@ -689,7 +689,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             { changeStatus(op.id, "يحتاج مراجعة") },
                             { changeStatus(op.id, "مكرر ملغي") },
                             { editing = op; addDirection = op.direction; add = true },
-                            false, {}, { audit = op }, { deleteTarget = op }, showSelection = true)
+                            false, {}, { audit = op }, { deleteTarget = op }, canDelete = database.canDeleteOperation(op.id), showSelection = true)
                     }
                 }
                 if (page == "التقارير") {
@@ -1236,12 +1236,13 @@ private fun OperationCard(
     onSelect: (Boolean) -> Unit,
     onAudit: () -> Unit,
     onDelete: () -> Unit,
+    canDelete: Boolean,
     showSelection: Boolean = false
 ) {
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
     }
-    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF))) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1277,7 +1278,7 @@ private fun OperationCard(
                     }
                 }
             }
-            TextButton(onClick = onDelete) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = onDelete, enabled = canDelete) { Text(if (canDelete) "حذف" else "مقفل", color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
