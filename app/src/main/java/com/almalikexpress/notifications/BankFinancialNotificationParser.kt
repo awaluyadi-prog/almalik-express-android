@@ -115,16 +115,16 @@ object BankFinancialNotificationParser {
             """(?im)$partyLabels\s*[:：]\s*(.+?)(?=\s+(?:البيان|الغرض|المرجع|رقم\s+المرجع|رقم\s+السند|رقم\s+العملية|قيد|العمولة|الرصيد)\s*[:：]?|[,،\n]|$)"""
         ).find(text)?.groupValues?.get(1)?.trim()?.trimEnd('.', '،')?.take(120).orEmpty()
 
-        val dateLabels = """(?:تاريخ\\s*(?:ووقت\\s*)?(?:التحويل|السند|العملية|الإيداع|الايداع)|التاريخ)"""
+        val dateLabels = """(?:تاريخ\s*(?:ووقت\s*)?(?:التحويل|السند|العملية|الإيداع|الايداع)|التاريخ)"""
         val datePattern = """(?:[0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2}|20[0-9]{2}/[0-1]?[0-9]/[0-3]?[0-9])"""
-        val timePattern = """([0-2]?[0-9]:[0-5][0-9])\\s*([صم])?"""
-        val dateText = Regex("""$dateLabels\\s*[:：]?\\s*($datePattern)""")
+        val timePattern = """([0-2]?[0-9]:[0-5][0-9])\s*([صم])?"""
+        val dateText = Regex("""$dateLabels\s*[:：]?\s*($datePattern)""")
             .find(text)?.groupValues?.get(1)
-        val timeText = Regex("""(?:الوقت|الساعة)\\s*[:：]?\\s*$timePattern""")
+        val timeText = Regex("""(?:الوقت|الساعة)\s*[:：]?\s*$timePattern""")
             .find(text)
-        val inlineDateTime = Regex("""$dateLabels\\s*[:：]?\\s*$datePattern\\s*[-–]?\\s*$timePattern""")
+        val inlineDateTime = Regex("""$dateLabels\s*[:：]?\s*$datePattern\s*[-–]?\s*$timePattern""")
             .find(text)
-        val reverseDateTime = Regex("""$dateLabels\\s*[:：]?\\s*$timePattern\\s+($datePattern)""")
+        val reverseDateTime = Regex("""$dateLabels\s*[:：]?\s*$timePattern\s+($datePattern)""")
             .find(text)
         val operationDate = dateText ?: reverseDateTime?.groupValues?.get(3)
         val timestamp = operationDate?.let { date ->
