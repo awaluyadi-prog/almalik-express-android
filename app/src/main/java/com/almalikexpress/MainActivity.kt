@@ -138,7 +138,7 @@ private fun AlmalikExpressApp(database: LocalDatabase) {
 private fun BrandMark() {
     Image(
         painter = painterResource(id = R.drawable.ic_launcher_foreground),
-        contentDescription = "شعار الملك إكس برس",
+        contentDescription = "شعار ملك الكيف",
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -163,7 +163,7 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
                 BrandMark()
             }
             Spacer(Modifier.height(10.dp))
-            Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("ملك الكيف", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
             Text(if (setup) "أنشئ رمز حماية من 6 أرقام" else "أدخل رمز الحماية لفتح التطبيق")
             Spacer(Modifier.height(16.dp))
@@ -214,7 +214,7 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
                             }
                             val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(context), callback)
                             val info = BiometricPrompt.PromptInfo.Builder()
-                                .setTitle("فتح الملك إكس برس")
+                                .setTitle("فتح ملك الكيف")
                                 .setSubtitle("استخدم بصمة الإصبع أو وسيلة التحقق المدعومة")
                                 .setNegativeButtonText("استخدام رمز PIN")
                                 .build()
@@ -250,7 +250,7 @@ private fun MerchantProfileScreen(required: Boolean, onCancel: () -> Unit, onSav
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("الملك إكس برس", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("ملك الكيف", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(10.dp))
             Text(if (required) "بيانات التاجر - الإعداد الأول" else "تعديل بيانات التاجر", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
@@ -485,7 +485,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         ) {
                             BrandMark()
                         }
-                        Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
+                        Text("ملك الكيف", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
                         Text("إدارة العمليات والحسابات", fontSize = 13.sp, color = Color(0xFF647989))
                     }
                     HorizontalDivider(color = Color(0xFFE4EBF0), thickness = 1.dp)
@@ -541,7 +541,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0A2450))
+                            Text("ملك الكيف", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0A2450))
                             Text("العميل: ${MerchantProfileStore.name(context)}", fontSize = 13.sp, color = Color(0xFF8A6A1F), fontWeight = FontWeight.SemiBold)
                             Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
@@ -765,7 +765,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
         }
         if (confirmExit) AlertDialog(
             onDismissRequest = { confirmExit = false },
-            title = { Text("الخروج من الملك إكس برس") },
+            title = { Text("الخروج من ملك الكيف") },
             text = { Text("هل تريد إغلاق التطبيق الآن؟") },
             confirmButton = {
                 TextButton(onClick = {
@@ -934,7 +934,7 @@ private fun reportBounds(record: ClosureRecord): Pair<Long, Long>? {
 private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>): String {
     val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     return buildString {
-        append("الملك إكس برس\n")
+        append("ملك الكيف\n")
         append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\n")
         append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\n\n")
         listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
@@ -1061,7 +1061,7 @@ private fun ReportHistoryCard(
                 TextButton(onClick = {
                     val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_SUBJECT, "تقرير الملك إكس برس ${report.periodKey}")
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "تقرير ملك الكيف ${report.periodKey}")
                         putExtra(android.content.Intent.EXTRA_TEXT, closureReportText(report, reportOperations))
                     }
                     context.startActivity(android.content.Intent.createChooser(intent, "مشاركة التقرير"))
