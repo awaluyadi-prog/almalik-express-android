@@ -809,7 +809,7 @@ private fun AddOperationDialog(
         mutableStateOf(initial?.createdAt?.let { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(it)) } ?: "")
     }
     var error by remember { mutableStateOf("") }
-    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي")
+    val sources = listOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment")
     val currencies = listOf("YER", "SAR", "USD")
     AlertDialog(
         onDismissRequest = onDismiss,
