@@ -62,16 +62,23 @@ object BankFinancialNotificationParser {
         if (outgoing == incoming) return null
         val direction = if (outgoing) "صادر" else "وارد"
 
+        // A bare "ريال" is the app's approved shorthand for Yemeni rial.
+        // Normalize it before amount extraction so provider templates with no country suffix
+        // follow the same deterministic path as explicit "ريال يمني" notifications.
+        val amountText = text.replace(
+            Regex("ريال(?!\\\\s*(?:يمني|سعودي))"),
+            "ريال يمني"
+        )
         val currency = "(ريال\\s*(?:يمني|سعودي)?|ر\\.ي|ر\\.س|دولار(?:\\s*أمريكي)?|USD|SAR|YER)"
         val amountRegex = Regex("([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*$currency", RegexOption.IGNORE_CASE)
         val labelledMatches = Regex(
             "(?is)(?:الإيداع|الايداع|المبلغ(?:\\s*(?:المضاف|المودع|المدفوع|المخصوم))?|مبلغ|قيمة(?:\\s*المشتريات)?|تم\\s*خصم|خصم|شراء|دفع(?:\\s+مبلغ)?)\\s*[:：]?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)[^\\r\\n]{0,45}?(ريال\\s*(?:يمني|سعودي)?|ر\\.ي|ر\\.س|دولار(?:\\s*أمريكي)?|USD|SAR|YER)",
             RegexOption.IGNORE_CASE
-        ).findAll(text).toList()
+        ).findAll(amountText).toList()
         if (labelledMatches.size > 1) return null
         val labelled = labelledMatches.singleOrNull()
         val amountMatch = labelled ?: run {
-            val matches = amountRegex.findAll(text).toList()
+            val matches = amountRegex.findAll(amountText).toList()
             if (matches.size == 1 && !lower.contains("الرصيد") && !lower.contains("رصيدك")) matches.single()
             else return null
         }
