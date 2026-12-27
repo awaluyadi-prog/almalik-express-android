@@ -82,7 +82,7 @@ class BankNotificationListener : NotificationListenerService() {
                 withLocalDatabase { db -> db.addIncomingNotification(
                     person = shellan.sender.ifBlank { shellan.recipient },
                     amount = shellan.amount,
-                    currency = "YER",
+                    currency = shellan.currency,
                     reference = shellan.reference,
                     createdAt = shellan.createdAt,
                     note = note,
