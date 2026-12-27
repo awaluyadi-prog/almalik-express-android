@@ -150,9 +150,9 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
     var error by remember { mutableStateOf("") }
     val context = LocalContext.current
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF0A2450),
-        secondary = Color(0xFFD5A638),
-        background = Color(0xFFF5F7FA)
+        primary = Color(0xFF142B4D),
+        secondary = Color(0xFFC49A45),
+        background = Color(0xFFF7F7F4)
     )) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -241,9 +241,9 @@ private fun MerchantProfileScreen(required: Boolean, onCancel: () -> Unit, onSav
     var email by remember { mutableStateOf(MerchantProfileStore.email(context)) }
     var error by remember { mutableStateOf("") }
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF0A2450),
-        secondary = Color(0xFFD5A638),
-        background = Color(0xFFF5F7FA)
+        primary = Color(0xFF142B4D),
+        secondary = Color(0xFFC49A45),
+        background = Color(0xFFF7F7F4)
     )) {
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -452,20 +452,20 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
         ))
     }
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF0A2450),
+        primary = Color(0xFF142B4D),
         onPrimary = Color.White,
-        primaryContainer = Color(0xFFDCEAF2),
-        onPrimaryContainer = Color(0xFF0A2450),
-        secondary = Color(0xFFD5A638),
-        onSecondary = Color(0xFF10264A),
-        tertiary = Color(0xFFD5A638),
-        background = Color(0xFFF7F9FE),
-        onBackground = Color(0xFF10264A),
+        primaryContainer = Color(0xFFE7EDF2),
+        onPrimaryContainer = Color(0xFF142B4D),
+        secondary = Color(0xFFC49A45),
+        onSecondary = Color(0xFF26364D),
+        tertiary = Color(0xFFC49A45),
+        background = Color(0xFFF7F7F4),
+        onBackground = Color(0xFF26364D),
         surface = Color.White,
-        onSurface = Color(0xFF10264A),
+        onSurface = Color(0xFF26364D),
         surfaceVariant = Color(0xFFF0F3F8),
         onSurfaceVariant = Color(0xFF65748B),
-        outline = Color(0xFFD3DEE7),
+        outline = Color(0xFFDCCDA8),
         error = Color(0xFFB54747)
     )) {
         ModalNavigationDrawer(
@@ -473,7 +473,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
             drawerContent = {
                 ModalDrawerSheet(
                     drawerContainerColor = Color.White,
-                    drawerContentColor = Color(0xFF10264A)
+                    drawerContentColor = Color(0xFF26364D)
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
@@ -482,12 +482,12 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     ) {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = Color(0xFF0A2450),
+                            color = Color(0xFF142B4D),
                             modifier = Modifier.size(58.dp)
                         ) {
                             BrandMark()
                         }
-                        Text("ملك الكيف", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
+                        Text("ملك الكيف", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF142B4D))
                         Text("إدارة العمليات والحسابات", fontSize = 13.sp, color = Color(0xFF647989))
                     }
                     HorizontalDivider(color = Color(0xFFE4EBF0), thickness = 1.dp)
@@ -515,9 +515,9 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             modifier = Modifier.padding(horizontal = 10.dp),
                             colors = NavigationDrawerItemDefaults.colors(
                                 selectedContainerColor = Color(0xFFE7F0F5),
-                                selectedTextColor = Color(0xFF0A2450),
+                                selectedTextColor = Color(0xFF142B4D),
                                 unselectedTextColor = Color(0xFF65748B),
-                                selectedIconColor = Color(0xFFD5A638)
+                                selectedIconColor = Color(0xFFC49A45)
                             )
                         )
                     }
@@ -543,15 +543,15 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("ملك الكيف", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0A2450))
+                            Text("ملك الكيف", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF142B4D))
                             Text("العميل: ${MerchantProfileStore.name(context)}", fontSize = 13.sp, color = Color(0xFF8A6A1F), fontWeight = FontWeight.SemiBold)
                             Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF0A2450), modifier = Modifier.size(42.dp)) {
+                            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF142B4D), modifier = Modifier.size(42.dp)) {
                                 BrandMark()
                             }
-                            TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF0A2450), fontWeight = FontWeight.Bold) }
+                            TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF142B4D), fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -575,19 +575,19 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             Button(
                                 onClick = { page = "الوارد" },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A2450), contentColor = Color.White)
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF142B4D), contentColor = Color.White)
                             ) { Text("↓  إدخال وارد") }
                             Button(
                                 onClick = { page = "الصادر" },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2B84B), contentColor = Color(0xFF10264A))
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDAB45A), contentColor = Color(0xFF26364D))
                             ) { Text("↑  تسجيل صادر") }
                         }
                     }
                 }
                 if (page == "المراجعة والتعديل") {
                     item {
-                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("أكمل البيانات الناقصة واحفظ؛ إذا أصبحت العملية مكتملة وغير مكررة فستُعتمد تلقائياً وتنتقل إلى سجل العمليات. إذا بقي تعارض أو نقص فستظل للمراجعة.")
@@ -608,7 +608,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     if (inboxRows.isNotEmpty()) {
                         item { Text("إشعارات مالية لم يكتمل تحليلها", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                         items(inboxRows, key = { "inbox-${it.id}" }) { alert ->
-                            Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                            Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Text(alert.source, fontWeight = FontWeight.Bold)
                                     Text(alert.reason, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
@@ -699,7 +699,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly, yearly) }
                 if (page == "الإقفالات") {
                     item {
-                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال اليومي", fontWeight = FontWeight.Bold)
                             Text(if (todayClosed) "تم إقفال اليوم." else "ملخص عمليات اليوم قبل الإقفال.")
                             listOf("YER", "SAR", "USD").forEach { code ->
@@ -717,7 +717,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         } }
                     }
                     item {
-                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("الإقفال الشهري", fontWeight = FontWeight.Bold)
                             Text(if (monthClosed) "تم إقفال الشهر." else "ملخص عمليات الشهر؛ الإقفال متاح في آخر يوم منه.")
                             listOf("YER", "SAR", "USD").forEach { code ->
@@ -738,7 +738,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     val key = "enabled_notification_listeners"
                     val component = context.packageName + "/com.almalikexpress.notifications.BankNotificationListener"
                     val enabled = android.provider.Settings.Secure.getString(context.contentResolver, key)?.contains(component) == true
-                    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("بيانات التاجر", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("الاسم: ${MerchantProfileStore.name(context)}")
                         if (MerchantProfileStore.phone(context).isNotBlank()) Text("الهاتف: ${MerchantProfileStore.phone(context)}")
@@ -860,7 +860,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
 
 @Composable
 private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<ClosureRecord>, yearly: List<ClosureRecord>) {
-    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("أرشيف الإقفالات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -885,7 +885,7 @@ private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<Closure
 
 @Composable
 private fun ClosureRecordCard(record: ClosureRecord) {
-    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(record.periodKey, fontWeight = FontWeight.Bold)
@@ -905,11 +905,11 @@ private fun ClosureRecordCard(record: ClosureRecord) {
 private fun SourceSummaryCard(operations: List<MoneyOperation>, title: String) {
     val grouped = operations.groupBy { it.source }.toSortedMap()
     Card(
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)),
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
+            Text(title, fontWeight = FontWeight.Bold, color = Color(0xFF142B4D))
             if (grouped.isEmpty()) {
                 Text("لا توجد عمليات لهذا القسم حتى الآن.")
             } else {
@@ -930,7 +930,7 @@ private fun SourceSummaryCard(operations: List<MoneyOperation>, title: String) {
                             )
                         }
                     }
-                    if (source != grouped.keys.last()) HorizontalDivider(color = Color(0xFFE8D8AF))
+                    if (source != grouped.keys.last()) HorizontalDivider(color = Color(0xFFE5D7B6))
                 }
             }
         }
@@ -1036,7 +1036,7 @@ private fun ReportHistoryCard(
         .sortedByDescending { it.first.periodKey }
 
     Card(
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -1062,7 +1062,7 @@ private fun ReportHistoryCard(
             } else {
                 allReports.forEach { (report, isClosed) ->
                     Card(
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         shape = MaterialTheme.shapes.medium
                     ) {
@@ -1138,7 +1138,7 @@ private fun ReportHistoryCard(
 private fun SummaryCard(operations: List<MoneyOperation>) {
     val active = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     Card(
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
@@ -1180,7 +1180,7 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
         set(java.util.Calendar.DAY_OF_MONTH, 1)
         add(java.util.Calendar.MONTH, 1)
     }.timeInMillis
-    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("التقرير اليومي والشهري", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("تصفية حسب المصدر", fontWeight = FontWeight.SemiBold)
@@ -1242,7 +1242,7 @@ private fun OperationCard(
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
     }
-    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5D7B6)), shape = MaterialTheme.shapes.large, elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
