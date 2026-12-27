@@ -544,7 +544,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         }
                         val isBankWhatsAppPair =
                             (source == "واتساب" && existingSource in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment")) ||
-                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment"))
+                            (existingSource == "واتساب" && source in setOf("محفظة شلن", "بنك الشرق اليمني", "بنك الكريمي", "إيزي كاش", "Haseb Payment", "واتساب"))
                         if (direction == "وارد" && isBankWhatsAppPair &&
                             existingDirection == direction &&
                             withinMatchWindow &&
