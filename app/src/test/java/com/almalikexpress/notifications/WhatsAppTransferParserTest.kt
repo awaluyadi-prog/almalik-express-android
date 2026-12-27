@@ -64,4 +64,30 @@ class WhatsAppTransferParserTest {
         val expected = SimpleDateFormat("yyyy/M/d H:mm", Locale.US).parse("2026/12/27 5:01")!!.time
         assertEquals(expected, parsed?.createdAt)
     }
+    
+    @Test
+    fun prefersLabelledTransactionAmountWhenBalanceAppearsEarlier() {
+        val parsed = WhatsAppTransferParser.parse(
+            "رصيدك السابق 20,000 ريال يمني. تم استلام حوالة واردة، المبلغ: 5,000 ريال يمني، رقم المرجع: WA-LABEL-001"
+        )
+        assertEquals(5000.0, parsed?.amount ?: 0.0, 0.0)
+        assertEquals("WA-LABEL-001", parsed?.reference)
+    }
+
+    @Test
+    fun rejectsMultipleUnlabelledMoneyValuesAsAmbiguous() {
+        val parsed = WhatsAppTransferParser.parse(
+            "تم استلام حوالة واردة 5,000 ريال يمني، رصيدك الحالي 20,000 ريال يمني، المرجع: WA-AMBIG-001"
+        )
+        assertNull(parsed)
+    }
+
+    @Test
+    fun normalizesArabicIndicDigitsAndSeparatorsInTransactionAmount() {
+        val parsed = WhatsAppTransferParser.parse(
+            "تم استلام حوالة واردة، المبلغ: ٥٬٢٥٠٫٥٠ ريال يمني، رقم المرجع: WA-ARABIC-001"
+        )
+        assertEquals(5250.50, parsed?.amount ?: 0.0, 0.0)
+        assertEquals("YER", parsed?.currency)
+    }
 }
