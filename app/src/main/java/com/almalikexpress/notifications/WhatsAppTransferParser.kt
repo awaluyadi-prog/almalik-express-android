@@ -16,7 +16,13 @@ data class ParsedWhatsAppTransfer(
 object WhatsAppTransferParser {
     fun parse(raw: String): ParsedWhatsAppTransfer? {
         val text = normalize(raw)
-        val outgoingHint = listOf(
+        // A confirmed merchant POS deposit is incoming to the merchant,
+        // even though the customer's purchase wording contains "عملية دفع".
+        val merchantPurchaseDeposit =
+            text.contains("تم إيداع مبلغ") &&
+            text.contains("حساب نقطة البيع") &&
+            text.contains("مقابل عملية دفع مشتريات")
+        val outgoingHint = !merchantPurchaseDeposit && listOf(
             "تم ارسال", "تم إرسال", "ارسلت", "أرسلت", "خصم من حساب",
             "عملية شراء", "عملية دفع", "تم الدفع", "تم سداد",
             "sent", "payment sent", "purchase", "paid"
@@ -52,7 +58,7 @@ object WhatsAppTransferParser {
         val partyPattern = if (direction == "صادر") {
             Regex("""(?i)(?:المستلم|إلى|الى|recipient|to)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
         } else {
-            Regex("""(?i)(?:المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
+            Regex("""(?i)(?:اسم\s+العميل|العميل|المشتري|المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
         }
         val sender = partyPattern.find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
 
