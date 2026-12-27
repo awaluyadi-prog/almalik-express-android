@@ -489,21 +489,31 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
         }
         val expectedStatus = if (reference.isBlank()) "يحتاج مراجعة" else "بانتظار التسليم"
         require(status == expectedStatus) { "حالة العملية لا تطابق اكتمال بياناتها." }
-        if (isTodayClosed() || isCurrentMonthClosed()) throw IllegalStateException("الفترة مقفلة ولا يمكن إضافة عمليات جديدة.")
-        if (reference.isNotBlank()) {
-            database.query("operations", arrayOf("id"), "source=? AND reference=?",
-                arrayOf(source, reference), null, null, null).use {
-                if (it.moveToFirst()) throw IllegalArgumentException("رقم الحوالة مسجل مسبقاً لهذا المصدر.")
+        val db = database
+        db.beginTransaction()
+        try {
+            if (isOperationTimestampClosed(db, createdAt)) {
+                throw IllegalStateException("الفترة المحددة للعملية مقفلة ولا يمكن إضافة عمليات إليها.")
             }
+            if (reference.isNotBlank()) {
+                db.query("operations", arrayOf("id"), "source=? AND reference=?",
+                    arrayOf(source, reference), null, null, null).use {
+                    if (it.moveToFirst()) throw IllegalArgumentException("رقم الحوالة مسجل مسبقاً لهذا المصدر.")
+                }
+            }
+            val values = ContentValues().apply {
+                put("direction", direction); put("source", source); put("person", person)
+                put("amount", amount); put("currency", currency); put("reference", reference)
+                put("created_at", createdAt)
+                put("status", status)
+                put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
+            }
+            val id = db.insertOrThrow("operations", null, values)
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
         }
-        val values = ContentValues().apply {
-            put("direction", direction); put("source", source); put("person", person)
-            put("amount", amount); put("currency", currency); put("reference", reference)
-            put("created_at", createdAt)
-            put("status", status)
-            put("note", if (reference.isBlank()) listOf(note, "رقم المرجع غير موجود في الإشعار؛ يلزم استكماله.").filter { it.isNotBlank() }.joinToString(" • ") else note)
-        }
-        return database.insertOrThrow("operations", null, values)
     }
 
 
