@@ -60,13 +60,20 @@ object WhatsAppTransferParser {
         } else {
             Regex("""(?i)(?:اسم\s+العميل|العميل|المشتري|المرسل|من|sender|from)\s*[:：]?\s*(.+?)(?=\s+(?:عبر|عن\s+طريق|المرجع|رقم\s+القيد|قيد\s+رقم|رصيدك|رصيدك\s+الحالي)\b|[,،\n]|$)""")
         }
-        val sender = partyPattern.find(text)?.groupValues?.get(1)?.trim()?.take(100).orEmpty()
+        val sender = partyPattern.find(text)?.groupValues?.get(1)?.trim()?.trimEnd('.', '،')?.take(100).orEmpty()
 
-        val date = Regex("""([0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})""").find(text)?.value
+        val date = Regex("""((?:[0-3]?[0-9]/[0-1]?[0-9]/20[0-9]{2})|(?:20[0-9]{2}/[0-1]?[0-9]/[0-3]?[0-9]))""").find(text)?.value
         val time = Regex("""([0-2]?[0-9]:[0-5][0-9])""").find(text)?.value
+        val period = Regex("""(?:^|[\\s-])([صم])(?:[\\s،,.]|$)""").find(text)?.groupValues?.get(1)
         val timestamp = if (date != null && time != null) runCatching {
-            SimpleDateFormat("d/M/yyyy H:mm", Locale.US).apply { isLenient = false }
-                .parse("$date $time")?.time
+            val pieces = time.split(":")
+            var hour = pieces[0].toInt()
+            if (period == "م" && hour in 1..11) hour += 12
+            if (period == "ص" && hour == 12) hour = 0
+            val normalizedTime = "%02d:%s".format(Locale.US, hour, pieces[1])
+            val pattern = if (date.startsWith("20")) "yyyy/M/d H:mm" else "d/M/yyyy H:mm"
+            SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+                .parse("$date $normalizedTime")?.time
         }.getOrNull() else null
 
         return ParsedWhatsAppTransfer(
