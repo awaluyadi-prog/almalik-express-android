@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.almalikexpress.data.LocalDatabase
+import java.security.MessageDigest
 
 /** Reads supported transfer notifications locally on this device only. */
 class BankNotificationListener : NotificationListenerService() {
@@ -11,6 +12,43 @@ class BankNotificationListener : NotificationListenerService() {
         val db = LocalDatabase(applicationContext)
         return try { block(db) } finally { db.close() }
     }
+    private fun saveUnparsedIfFinancial(raw: String, packageName: String, receivedAt: Long) {
+        val normalized = raw.lowercase()
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace(Regex("\\s+"), " ").trim()
+        val source = when {
+            normalized.contains("شلن") || normalized.contains("القطيبي") -> "محفظة شلن"
+            normalized.contains("بنك الشرق") || normalized.contains("الشرق اليمني") ||
+                normalized.contains("الشرق موبايلي") || normalized.contains("ثواني كاش") ||
+                Regex("\\bsyb\\b").containsMatchIn(normalized) -> "بنك الشرق اليمني"
+            normalized.contains("بنك الكريمي") || normalized.contains("الكريمي") ||
+                normalized.contains("كريمي جوال") || normalized.contains("ام فلوس") -> "بنك الكريمي"
+            normalized.contains("ايزي كاش") || normalized.contains("easy cash") ||
+                normalized.contains("easycash") -> "إيزي كاش"
+            normalized.contains("haseb") || normalized.contains("حاسب بايمنت") -> "Haseb Payment"
+            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b" -> "واتساب"
+            else -> return
+        }
+        if (normalized.contains("شلن مشتريات") && normalized.contains("ايداع")) return
+        val financial = Regex("[0-9٠-٩۰-۹]").containsMatchIn(normalized) ||
+            listOf("حوالة", "تحويل", "ايداع", "اضافة", "مبلغ", "شراء", "مشتريات",
+                "خصم", "سداد", "دفع", "سحب", "deposit", "transfer", "payment", "purchase")
+                .any { normalized.contains(it) }
+        if (!financial) return
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest("$packageName|$normalized".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        runCatching {
+            withLocalDatabase { db -> db.saveUnparsedNotification(
+                source = source,
+                rawText = raw,
+                receivedAt = receivedAt,
+                fingerprint = fingerprint,
+                reason = "إشعار مالي غير مكتمل أو بصيغة غير معروفة؛ لم يُسجل كحوالة حتى لا يُخمن المبلغ أو الاتجاه أو العملة."
+            ) }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         val extras = sbn?.notification?.extras ?: return
@@ -44,7 +82,7 @@ class BankNotificationListener : NotificationListenerService() {
             parts.distinct().joinToString("\n")
         }
         if (isWhatsApp) {
-            val parsed = WhatsAppTransferParser.parse(message) ?: return
+            val parsed = WhatsAppTransferParser.parse(message) ?: run {\n                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())\n                return\n            }
             val note = buildString {
                 append("مصدر الرسالة: واتساب")
                 if (parsed.sender.isNotBlank()) append("\nالطرف الآخر: ").append(parsed.sender)
@@ -121,7 +159,7 @@ class BankNotificationListener : NotificationListenerService() {
 
         val sharq = SharqNotificationParser.parse(message)
         if (sharq == null) {
-            val generic = BankFinancialNotificationParser.parse(message) ?: return
+            val generic = BankFinancialNotificationParser.parse(message) ?: run {\n                saveUnparsedIfFinancial(message, packageName, sbn?.postTime ?: System.currentTimeMillis())\n                return\n            }
             val genericNote = buildString {
                 append("نوع العملية: ").append(generic.direction)
                 append("\nالطرف الآخر: ").append(generic.party.ifBlank { "غير محدد" })
