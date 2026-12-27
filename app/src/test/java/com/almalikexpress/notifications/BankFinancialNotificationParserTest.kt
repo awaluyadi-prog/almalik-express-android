@@ -172,6 +172,17 @@ class BankFinancialNotificationParserTest {
         assertFalse(parsed.dateMissing)
     }
 
+    @Test fun missingOperationDateUsesReceiptTimeAndRemainsForReview() {
+        val before = System.currentTimeMillis()
+        val parsed = BankFinancialNotificationParser.parse(
+            "بنك الشرق - تم إيداع مبلغ 75,000 ريال يمني في حسابكم بنجاح. اسم المحول: صالح علي محمد رقم العملية: 582741963"
+        )
+        val after = System.currentTimeMillis()
+        assertNotNull(parsed)
+        assertTrue(parsed!!.dateMissing)
+        assertTrue(parsed.createdAt in before..after)
+    }
+
     @Test fun parsesSharqDepositWithTimeBeforeDate() {
         val parsed = BankFinancialNotificationParser.parse("""
             بنك الشرق
