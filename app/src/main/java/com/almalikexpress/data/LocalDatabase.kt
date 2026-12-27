@@ -702,7 +702,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                 Math.floorDiv(it, 60_000L) != Math.floorDiv(createdAt, 60_000L)
             } == true
             if (dateMinuteChanged) {
-                effectiveNote = effectiveNote.replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "").trim()
+                effectiveNote = effectiveNote
+                    .replace("تاريخ الإشعار غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                    .replace("تاريخ العملية غير مكتمل أو غير صالح؛ يلزم التحقق اليدوي.", "")
+                    .trim()
             }
             val next = linkedMapOf(
                 "direction" to direction, "source" to source, "person" to person,
@@ -810,6 +813,8 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(context, SECURE_DATABAS
                         val unresolvedMarkers = listOf(
                             "تاريخ الإشعار غير مكتمل",
                             "تاريخ الإشعار غير صالح",
+                            "تاريخ العملية غير مكتمل",
+                            "تاريخ العملية غير صالح",
                             "رقم المرجع غير موجود",
                             "رقم المرجع مكرر",
                             "فترة مقفلة"
