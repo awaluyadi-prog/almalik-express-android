@@ -145,7 +145,7 @@ object BankFinancialNotificationParser {
 
         return ParsedBankFinancialNotification(
             source, direction, party, amount, currencyCode,
-            reference, timestamp ?: System.currentTimeMillis(), timestamp == null || timeText == null, raw
+            reference, timestamp ?: System.currentTimeMillis(), timestamp == null || (timeText == null && inlineDateTime == null), raw
         )
     }
 
