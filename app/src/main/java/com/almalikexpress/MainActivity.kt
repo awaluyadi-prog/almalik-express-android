@@ -288,6 +288,9 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
     var changePinDialog by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    val navigationPages = listOf("الرئيسية", "الوارد", "الصادر", "المراجعة والتعديل", "سجل العمليات", "التقارير", "الإقفالات", "الأرشيف", "الإعدادات")
 
     BackHandler(enabled = true) {
         when {
@@ -346,6 +349,25 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
         ))
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174A73), secondary = Color(0xFFC49A35), background = Color(0xFFF5F7FA))) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet {
+                    Text("الملك إكس برس", modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    navigationPages.forEach { destination ->
+                        NavigationDrawerItem(
+                            label = { Text(destination) },
+                            selected = page == destination,
+                            onClick = {
+                                page = destination
+                                drawerScope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    }
+                }
+            }
+        ) {
         Scaffold(floatingActionButton = {
             if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                 if (!todayClosed && !monthClosed) FloatingActionButton(onClick = {
@@ -362,31 +384,11 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                             Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (page != "الرئيسية") TextButton(onClick = { page = "الرئيسية" }) { Text("الرئيسية") }
+                        TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة") }
                     }
                 }
                 if (page == "الرئيسية") {
                     item { SummaryCard(rows) }
-                    item {
-                        Text("تسجيل العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { page = "الوارد" }, modifier = Modifier.weight(1f)) { Text("↓  إدخال وارد") }
-                            Button(onClick = { page = "الصادر" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3D35))) { Text("↑  تسجيل صادر") }
-                        }
-                    }
-                    item {
-                        Text("الأقسام", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("المراجعة والتعديل", "سجل العمليات", "التقارير", "الإقفالات", "الأرشيف", "الإعدادات").forEach { name ->
-                                Card(onClick = { page = name }) {
-                                    Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(name, fontWeight = FontWeight.SemiBold)
-                                        Text("‹", color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            }
-                        }
-                    }
                     item {
                         Text("آخر العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         rows.take(3).forEach { op ->
@@ -398,6 +400,13 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                                 (op.id in selectedOperationIds.value), { checked -> selectedOperationIds.value = if (checked) selectedOperationIds.value + op.id else selectedOperationIds.value - op.id }, { audit = op })
                         }
                         if (rows.isEmpty()) Text("لا توجد عمليات مسجلة بعد.")
+                    }
+                    item {
+                        Text("تسجيل العمليات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { page = "الوارد" }, modifier = Modifier.weight(1f)) { Text("↓  إدخال وارد") }
+                            Button(onClick = { page = "الصادر" }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3D35))) { Text("↑  تسجيل صادر") }
+                        }
                     }
                 }
                 if (page == "المراجعة والتعديل") {
@@ -437,10 +446,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                                             addDirection = ""
                                             add = true
                                         }) { Text("استكمال كعملية") }
-                                        TextButton(onClick = {
-                                            database.deleteUnparsedNotification(alert.id)
-                                            reload()
-                                        }) { Text("إغلاق بعد المراجعة") }
+
                                     }
                                 }
                             }
@@ -625,6 +631,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                     if (changed) { add = false; editing = null; reload() }
                 }
             })
+        }
     }
 }
 
