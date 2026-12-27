@@ -139,8 +139,8 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
     var error by remember { mutableStateOf("") }
     val context = LocalContext.current
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF174A73),
-        secondary = Color(0xFFC49A35),
+        primary = Color(0xFF0A2450),
+        secondary = Color(0xFFD5A638),
         background = Color(0xFFF5F7FA)
     )) {
         Column(
@@ -226,8 +226,8 @@ private fun MerchantProfileScreen(required: Boolean, onCancel: () -> Unit, onSav
     var email by remember { mutableStateOf(MerchantProfileStore.email(context)) }
     var error by remember { mutableStateOf("") }
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF174A73),
-        secondary = Color(0xFFC49A35),
+        primary = Color(0xFF0A2450),
+        secondary = Color(0xFFD5A638),
         background = Color(0xFFF5F7FA)
     )) {
         Column(
@@ -435,19 +435,19 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
         ))
     }
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF123E5A),
+        primary = Color(0xFF0A2450),
         onPrimary = Color.White,
         primaryContainer = Color(0xFFDCEAF2),
-        onPrimaryContainer = Color(0xFF123E5A),
-        secondary = Color(0xFFC49A35),
-        onSecondary = Color(0xFF172B3A),
-        tertiary = Color(0xFFB88A24),
-        background = Color(0xFFF5F8FB),
-        onBackground = Color(0xFF172B3A),
+        onPrimaryContainer = Color(0xFF0A2450),
+        secondary = Color(0xFFD5A638),
+        onSecondary = Color(0xFF10264A),
+        tertiary = Color(0xFFD5A638),
+        background = Color(0xFFF7F9FE),
+        onBackground = Color(0xFF10264A),
         surface = Color.White,
-        onSurface = Color(0xFF172B3A),
-        surfaceVariant = Color(0xFFEAF1F6),
-        onSurfaceVariant = Color(0xFF536979),
+        onSurface = Color(0xFF10264A),
+        surfaceVariant = Color(0xFFF0F3F8),
+        onSurfaceVariant = Color(0xFF65748B),
         outline = Color(0xFFD3DEE7),
         error = Color(0xFFB54747)
     )) {
@@ -456,7 +456,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
             drawerContent = {
                 ModalDrawerSheet(
                     drawerContainerColor = Color.White,
-                    drawerContentColor = Color(0xFF172B3A)
+                    drawerContentColor = Color(0xFF10264A)
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
@@ -465,14 +465,14 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     ) {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = Color(0xFF123E5A),
+                            color = Color(0xFF0A2450),
                             modifier = Modifier.size(58.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text("♛", color = Color(0xFFE2B84B), fontSize = 34.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF123E5A))
+                        Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
                         Text("إدارة العمليات والحسابات", fontSize = 12.sp, color = Color(0xFF647989))
                     }
                     HorizontalDivider(color = Color(0xFFE4EBF0), thickness = 1.dp)
@@ -500,9 +500,9 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             modifier = Modifier.padding(horizontal = 10.dp),
                             colors = NavigationDrawerItemDefaults.colors(
                                 selectedContainerColor = Color(0xFFE7F0F5),
-                                selectedTextColor = Color(0xFF123E5A),
-                                unselectedTextColor = Color(0xFF536979),
-                                selectedIconColor = Color(0xFFB88A24)
+                                selectedTextColor = Color(0xFF0A2450),
+                                unselectedTextColor = Color(0xFF65748B),
+                                selectedIconColor = Color(0xFFD5A638)
                             )
                         )
                     }
@@ -528,16 +528,16 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF123E5A))
+                            Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0A2450))
                             Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF123E5A), modifier = Modifier.size(42.dp)) {
+                            Surface(shape = MaterialTheme.shapes.medium, color = Color(0xFF0A2450), modifier = Modifier.size(42.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text("♛", color = Color(0xFFE2B84B), fontSize = 26.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF123E5A), fontWeight = FontWeight.Bold) }
+                            TextButton(onClick = { drawerScope.launch { drawerState.open() } }) { Text("☰ القائمة", color = Color(0xFF0A2450), fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -561,12 +561,12 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             Button(
                                 onClick = { page = "الوارد" },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF123E5A), contentColor = Color.White)
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A2450), contentColor = Color.White)
                             ) { Text("↓  إدخال وارد") }
                             Button(
                                 onClick = { page = "الصادر" },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2B84B), contentColor = Color(0xFF172B3A))
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2B84B), contentColor = Color(0xFF10264A))
                             ) { Text("↑  تسجيل صادر") }
                         }
                     }
