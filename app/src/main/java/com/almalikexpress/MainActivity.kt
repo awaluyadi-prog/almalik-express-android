@@ -951,26 +951,26 @@ private fun reportBounds(record: ClosureRecord): Pair<Long, Long>? {
 private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>, isClosed: Boolean): String {
     val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     return buildString {
-        append("ملك الكيف\\n")
-        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\\n")
-        append(if (isClosed) "الحالة: مقفل نهائياً\\n" else "الحالة: مؤقت وغير مقفل\\n")
-        if (isClosed) append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\\n")
-        append("\\n")
+        append("ملك الكيف\n")
+        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\n")
+        append(if (isClosed) "الحالة: مقفل نهائياً\n" else "الحالة: مؤقت وغير مقفل\n")
+        if (isClosed) append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\n")
+        append("\n")
         listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
             val currencyRows = valid.filter { it.currency == code }
             val incomingRows = currencyRows.filter { it.direction == "وارد" }
             val outgoingRows = currencyRows.filter { it.direction == "صادر" }
-            append(label).append(" (").append(code).append(")\\n")
-            append("الوارد: ").append(money(incomingRows.sumOf { it.amount })).append(" (").append(incomingRows.size).append(" عملية)").append("\\n")
-            append("الصادر: ").append(money(outgoingRows.sumOf { it.amount })).append(" (").append(outgoingRows.size).append(" عملية)").append("\\n")
-            append("إجمالي العمليات: ").append(currencyRows.size).append("\\n")
+            append(label).append(" (").append(code).append(")\n")
+            append("الوارد: ").append(money(incomingRows.sumOf { it.amount })).append(" (").append(incomingRows.size).append(" عملية)").append("\n")
+            append("الصادر: ").append(money(outgoingRows.sumOf { it.amount })).append(" (").append(outgoingRows.size).append(" عملية)").append("\n")
+            append("إجمالي العمليات: ").append(currencyRows.size).append("\n")
         }
-        append("\\nتم التسليم: ").append(record.deliveredCount)
+        append("\nتم التسليم: ").append(record.deliveredCount)
         append(" • بانتظار التسليم: ").append(record.pendingCount)
         append(" • تحتاج مراجعة: ").append(record.reviewCount)
-        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\\n\\n")
-        append("تفاصيل العمليات:\\n")
-        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\\n")
+        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\n\n")
+        append("تفاصيل العمليات:\n")
+        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\n")
         operations.sortedBy { it.createdAt }.forEach { operation ->
             append(operation.direction).append(" | ").append(operation.source).append(" | ")
                 .append(operation.person).append(" | ")
@@ -979,7 +979,7 @@ private fun closureReportText(record: ClosureRecord, operations: List<MoneyOpera
                 .append(" | الحالة: ").append(operation.status)
                 .append(" | التاريخ: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(operation.createdAt)))
                 .append(if (operation.note.isBlank()) "" else " | ملاحظة: " + operation.note)
-                .append("\\n")
+                .append("\n")
         }
     }
 }
