@@ -405,8 +405,9 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                         Card {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text("الحوالات التي ينقصها بيانات أو تحتاج تدقيقاً تظهر هنا. أكمل الاسم والمرجع وصحح التاريخ الناقص ثم اعتمد البيانات. إذا كان المرجع مكرراً، تحقق من العملية واختر مكرر ملغي عند التأكد. الحوالات التابعة لفترة مقفلة تبقى للمراجعة.")
+                                Text("أكمل البيانات الناقصة واحفظ؛ إذا أصبحت العملية مكتملة وغير مكررة فستُعتمد تلقائياً وتنتقل إلى سجل العمليات. إذا بقي تعارض أو نقص فستظل للمراجعة.")
                                 Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                             }
                         }
                     }
@@ -603,10 +604,15 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0) {
                         message = it.message ?: "تعذر حفظ العملية."
                     }
                 } else {
-                    val changed = database.updateOperation(editing!!.id, d, src, person, amount, currency, ref, note, createdAt)
+                    val operationId = editing!!.id
+                    val wasUnderReview = editing!!.status == "يحتاج مراجعة"
+                    val changed = database.updateOperation(operationId, d, src, person, amount, currency, ref, note, createdAt)
+                    val approved = changed && wasUnderReview && database.updateStatus(operationId, "بانتظار التسليم")
                     message = when {
-                        changed -> "تم حفظ التعديلات؛ اعتمد العملية من قائمة المراجعة إذا بقيت حالتها قيد المراجعة."
-                        ref.isNotBlank() && rows.any { it.id != editing!!.id && it.source == src && it.reference == ref } -> "رقم الحوالة موجود مسبقاً لهذا المصدر."
+                        approved -> "تم حفظ البيانات واعتماد العملية؛ ستظهر الآن في سجل العمليات."
+                        changed && wasUnderReview -> "تم حفظ البيانات، لكن بقيت نقطة تحتاج مراجعة مثل مرجع مكرر أو فترة مقفلة."
+                        changed -> "تم حفظ تعديلات العملية."
+                        ref.isNotBlank() && rows.any { it.id != operationId && it.source == src && it.reference == ref } -> "رقم الحوالة موجود مسبقاً لهذا المصدر."
                         else -> "لم يتم التعديل؛ قد تكون الفترة مقفلة أو العملية غير موجودة."
                     }
                     if (changed) { add = false; editing = null; reload() }
