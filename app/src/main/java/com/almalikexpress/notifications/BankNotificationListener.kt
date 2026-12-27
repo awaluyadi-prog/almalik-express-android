@@ -100,6 +100,7 @@ class BankNotificationListener : NotificationListenerService() {
                 append("مصدر الرسالة: واتساب")
                 if (parsed.sender.isNotBlank()) append("\nالطرف الآخر: ").append(parsed.sender)
                 if (parsed.reference.isBlank()) append("\nرقم المرجع غير ظاهر؛ يلزم استكماله يدوياً.")
+                if (parsed.dateMissing) append("\nتاريخ أو وقت العملية غير ظاهر؛ يلزم التحقق اليدوي.")
                 append("\nيرجى مراجعة بيانات الرسالة قبل التسليم.")
                 append("\nنص الرسالة الأصلي:\\n").append(parsed.originalText)
             }
@@ -112,7 +113,7 @@ class BankNotificationListener : NotificationListenerService() {
                     createdAt = parsed.createdAt,
                     note = note,
                     source = "واتساب",
-                    requiresReview = parsed.reference.isBlank() || parsed.sender.isBlank(),
+                    requiresReview = parsed.dateMissing || parsed.reference.isBlank() || parsed.sender.isBlank(),
                     direction = parsed.direction
                 ) }
             }
