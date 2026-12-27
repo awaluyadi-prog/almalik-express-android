@@ -463,6 +463,54 @@ class LocalDatabaseInstrumentedTest {
         database.close()
     }
 
+    @Test
+    fun manuallyCompletedNotificationIsSavedDirectlyToOperationsWithOriginalTime() {
+        val database = LocalDatabase(context)
+        val receivedAt = System.currentTimeMillis() - 120_000L
+        val id = database.addOperation(
+            direction = "وارد",
+            source = "واتساب",
+            person = "مرسل مكتمل يدوياً",
+            amount = 4200.0,
+            currency = "YER",
+            reference = "MANUAL-INBOX-001",
+            status = "بانتظار التسليم",
+            note = "تم استكمال بيانات الإشعار يدوياً",
+            createdAt = receivedAt
+        )
+        val operation = database.listOperations().single()
+        assertEquals(id, operation.id)
+        assertEquals("بانتظار التسليم", operation.status)
+        assertEquals(receivedAt, operation.createdAt)
+        assertEquals("وارد", operation.direction)
+        database.close()
+    }
+
+    @Test
+    fun manuallyEditedIncompleteNotificationCanBeApproved() {
+        val database = LocalDatabase(context)
+        assertTrue(database.addIncomingNotification(
+            person = "مرسل معروف",
+            amount = 3200.0,
+            currency = "YER",
+            reference = "MANUAL-REVIEW-001",
+            createdAt = System.currentTimeMillis(),
+            note = "بيانات الإشعار غير مكتملة؛ يلزم التحقق اليدوي.",
+            source = "واتساب",
+            requiresReview = true
+        ))
+        val operation = database.listOperations().single()
+        assertTrue(database.updateOperation(
+            operation.id, operation.direction, operation.source, "مرسل تم التحقق منه",
+            operation.amount, operation.currency, operation.reference, operation.note, operation.createdAt
+        ))
+        val edited = database.listOperations().single()
+        assertFalse(edited.note.contains("بيانات الإشعار غير مكتملة"))
+        assertTrue(database.updateStatus(operation.id, "بانتظار التسليم"))
+        assertEquals("بانتظار التسليم", database.listOperations().single().status)
+        database.close()
+    }
+
     private fun clearTestDatabaseAndKey() {
         listOf(
             "almalik_express.db",
