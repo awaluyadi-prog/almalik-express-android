@@ -226,7 +226,7 @@ private fun PinGateScreen(setup: Boolean, onSuccess: (String) -> Boolean, canUse
             }
             if (setup) {
                 Spacer(Modifier.height(8.dp))
-                Text("احفظ الرمز جيداً؛ لا توجد خدمة سحابية لاستعادته.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("احفظ الرمز جيداً؛ لا توجد خدمة سحابية لاستعادته.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -277,7 +277,7 @@ private fun MerchantProfileScreen(required: Boolean, onCancel: () -> Unit, onSav
             if (!required) {
                 TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("إلغاء") }
             }
-            Text("تُحفظ البيانات على هذا الهاتف فقط، دون ربط بحساب أو خدمة سحابية.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("تُحفظ البيانات على هذا الهاتف فقط، دون ربط بحساب أو خدمة سحابية.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -486,7 +486,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             BrandMark()
                         }
                         Text("الملك إكس برس", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
-                        Text("إدارة العمليات والحسابات", fontSize = 12.sp, color = Color(0xFF647989))
+                        Text("إدارة العمليات والحسابات", fontSize = 13.sp, color = Color(0xFF647989))
                     }
                     HorizontalDivider(color = Color(0xFFE4EBF0), thickness = 1.dp)
                     navigationPages.forEach { destination ->
@@ -542,6 +542,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("الملك إكس برس", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0A2450))
+                            Text("العميل: ${MerchantProfileStore.name(context)}", fontSize = 13.sp, color = Color(0xFF8A6A1F), fontWeight = FontWeight.SemiBold)
                             Text(page, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -589,7 +590,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                                 Text("المراجعة والتعديل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 Text("أكمل البيانات الناقصة واحفظ؛ إذا أصبحت العملية مكتملة وغير مكررة فستُعتمد تلقائياً وتنتقل إلى سجل العمليات. إذا بقي تعارض أو نقص فستظل للمراجعة.")
                                 Text("عدد العمليات التي تحتاج مراجعة: ${visible.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
                             }
                         }
                     }
@@ -608,8 +609,8 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             Card {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Text(alert.source, fontWeight = FontWeight.Bold)
-                                    Text(alert.reason, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                                    Text(alert.rawText, fontSize = 12.sp)
+                                    Text(alert.reason, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                                    Text(alert.rawText, fontSize = 13.sp)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
                                             editing = null
@@ -628,6 +629,9 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                 }
                 if (page == "الوارد" || page == "الصادر" || page == "سجل العمليات") {
                     item { Text(if (page == "الوارد") "سجل الوارد" else if (page == "الصادر") "سجل الصادر" else "جميع العمليات", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                    if (page == "الوارد" || page == "الصادر") {
+                        item { SourceSummaryCard(visible, if (page == "الوارد") "ملخص الوارد حسب المصدر" else "ملخص الصادر حسب المصدر") }
+                    }
                     if (page == "سجل العمليات") {
                         item {
                             val eligibleSelected = selectedOperationIds.value.filter { id ->
@@ -640,7 +644,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                                     enabled = eligibleSelected.isNotEmpty() && eligibleSelected.size == selectedOperationIds.value.size
                                 ) { Text("تأكيد تسليم المحدد") }
                             }
-                            Text("حدد مربعات الحوالات التي بانتظار التسليم فقط.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("حدد مربعات الحوالات التي بانتظار التسليم فقط.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         item {
                             OutlinedTextField(
@@ -686,7 +690,10 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             false, {}, { audit = op }, showSelection = true)
                     }
                 }
-                if (page == "التقارير") item { PeriodReportCard(rows) }
+                if (page == "التقارير") {
+                    item { PeriodReportCard(rows) }
+                    item { ReportHistoryCard(daily, monthly, rows) }
+                }
                 if (page == "الأرشيف") item { ClosureArchiveCard(daily, monthly, yearly) }
                 if (page == "الإقفالات") {
                     item {
@@ -695,11 +702,11 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             Text(if (todayClosed) "تم إقفال اليوم." else "ملخص عمليات اليوم قبل الإقفال.")
                             listOf("YER", "SAR", "USD").forEach { code ->
                                 val period = todayRows.filter { it.currency == code && it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
-                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 12.sp)
+                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 13.sp)
                             }
                             Text("العمليات: ${todayRows.count { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }}  •  المسلّمة: ${todayRows.count { it.status == "تم التسليم" }}  •  المعلقة: ${todayRows.count { it.status == "بانتظار التسليم" }}")
-                            Text("تحتاج مراجعة: ${todayReviewRows.size}  •  إشعارات ناقصة: $todayInboxCount  •  مكرر ملغي: ${todayRows.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
-                            todayReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                            Text("تحتاج مراجعة: ${todayReviewRows.size}  •  إشعارات ناقصة: $todayInboxCount  •  مكرر ملغي: ${todayRows.count { it.status == "مكرر ملغي" }}", fontSize = 13.sp)
+                            todayReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
                             if (todayReviewRows.isNotEmpty() || todayInboxCount > 0) {
                                 TextButton(onClick = { page = "المراجعة والتعديل" }) { Text("فتح المراجعة لمعالجة الموانع") }
                             }
@@ -713,11 +720,11 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                             Text(if (monthClosed) "تم إقفال الشهر." else "ملخص عمليات الشهر؛ الإقفال متاح في آخر يوم منه.")
                             listOf("YER", "SAR", "USD").forEach { code ->
                                 val period = monthRows.filter { it.currency == code && it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
-                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 12.sp)
+                                Text("$code  •  وارد: ${money(period.filter { it.direction == "وارد" }.sumOf { it.amount })}  •  صادر: ${money(period.filter { it.direction == "صادر" }.sumOf { it.amount })}", fontSize = 13.sp)
                             }
                             Text("العمليات: ${monthRows.count { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }}  •  المسلّمة: ${monthRows.count { it.status == "تم التسليم" }}  •  المعلقة: ${monthRows.count { it.status == "بانتظار التسليم" }}")
-                            Text("تحتاج مراجعة: ${monthReviewRows.size}  •  إشعارات ناقصة: $monthInboxCount  •  مكرر ملغي: ${monthRows.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
-                            monthReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                            Text("تحتاج مراجعة: ${monthReviewRows.size}  •  إشعارات ناقصة: $monthInboxCount  •  مكرر ملغي: ${monthRows.count { it.status == "مكرر ملغي" }}", fontSize = 13.sp)
+                            monthReviewRows.take(5).forEach { Text("• ${it.person}: ${it.note}", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
                             if (monthReviewRows.isNotEmpty() || monthInboxCount > 0) {
                                 TextButton(onClick = { page = "المراجعة والتعديل" }) { Text("فتح المراجعة لمعالجة الموانع") }
                             }
@@ -739,7 +746,7 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         Text("قارئ إشعارات الهاتف", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(if (enabled) "إذن قراءة الإشعارات مفعّل." else "إذن قراءة الإشعارات غير مفعّل.")
                         Button(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("فتح إعدادات صلاحية الإشعارات") }
-                        Text("لتحسين استمرار الالتقاط في الخلفية، اجعل استخدام البطارية للتطبيق غير مقيّد من إعدادات الهاتف.", fontSize = 12.sp)
+                        Text("لتحسين استمرار الالتقاط في الخلفية، اجعل استخدام البطارية للتطبيق غير مقيّد من إعدادات الهاتف.", fontSize = 13.sp)
                         OutlinedButton(onClick = {
                             val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = android.net.Uri.parse("package:${context.packageName}")
@@ -750,8 +757,8 @@ private fun MainDashboard(database: LocalDatabase, externalRefresh: Int = 0, onE
                         Text("حماية التطبيق", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("قفل تلقائي بعد دقيقة من انتقال التطبيق إلى الخلفية. البصمة متاحة إذا كان الهاتف يدعمها.")
                         Button(onClick = { changePinDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("تغيير رمز الحماية") }
-                        Text("لا توجد خدمة سحابية لاستعادة رمز PIN؛ احتفظ به في مكان آمن.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                        Text("قراءة إشعارات محفظة شلن وبنك الشرق اليمني وبنك الكريمي تحتاج اختباراً عملياً على الهاتف.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        Text("لا توجد خدمة سحابية لاستعادة رمز PIN؛ احتفظ به في مكان آمن.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                        Text("قراءة إشعارات محفظة شلن وبنك الشرق اليمني وبنك الكريمي تحتاج اختباراً عملياً على الهاتف.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                     } }
                 }
             }
@@ -839,7 +846,7 @@ private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<Closure
     Card {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("أرشيف الإقفالات", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("الكشوف المحفوظة تبقى على هذا الهاتف ولا تتغير عند تسجيل عمليات جديدة.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (daily.isEmpty() && monthly.isEmpty() && yearly.isEmpty()) Text("لا توجد كشوف مقفلة حتى الآن.")
             if (daily.isNotEmpty()) {
                 Text("الكشوف اليومية (" + daily.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
@@ -853,7 +860,7 @@ private fun ClosureArchiveCard(daily: List<ClosureRecord>, monthly: List<Closure
                 Text("الكشوف السنوية المكتملة (" + yearly.size + ")", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 yearly.forEach { ClosureRecordCard(it) }
             } else {
-                Text("يظهر الأرشيف السنوي بعد اكتمال إقفالات الأشهر الاثني عشر.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("يظهر الأرشيف السنوي بعد اكتمال إقفالات الأشهر الاثني عشر.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -865,21 +872,203 @@ private fun ClosureRecordCard(record: ClosureRecord) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(record.periodKey, fontWeight = FontWeight.Bold)
-                Text("مقفل", color = Color(0xFF18794E), fontSize = 12.sp)
+                Text("مقفل", color = Color(0xFF18794E), fontSize = 13.sp)
             }
             listOf("YER" to (record.yerIn to record.yerOut), "SAR" to (record.sarIn to record.sarOut), "USD" to (record.usdIn to record.usdOut)).forEach { (currency, totals) ->
-                Text(currency + "  •  وارد: " + money(totals.first) + "  •  صادر: " + money(totals.second), fontSize = 12.sp)
+                Text(currency + "  •  وارد: " + money(totals.first) + "  •  صادر: " + money(totals.second), fontSize = 13.sp)
             }
-            Text("العمليات: " + record.operationCount + "  •  تم التسليم: " + record.deliveredCount + "  •  بانتظار التسليم: " + record.pendingCount, fontSize = 11.sp)
-            if (record.reviewCount > 0 || record.duplicateCount > 0) Text("مراجعة: " + record.reviewCount + "  •  مكرر ملغي: " + record.duplicateCount, fontSize = 11.sp)
-            Text("وقت الإقفال: " + SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(record.closedAt)), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("العمليات: " + record.operationCount + "  •  تم التسليم: " + record.deliveredCount + "  •  بانتظار التسليم: " + record.pendingCount, fontSize = 13.sp)
+            if (record.reviewCount > 0 || record.duplicateCount > 0) Text("مراجعة: " + record.reviewCount + "  •  مكرر ملغي: " + record.duplicateCount, fontSize = 13.sp)
+            Text("وقت الإقفال: " + SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(record.closedAt)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+@Composable
+private fun SourceSummaryCard(operations: List<MoneyOperation>, title: String) {
+    val grouped = operations.groupBy { it.source }.toSortedMap()
+    Card(
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, color = Color(0xFF0A2450))
+            if (grouped.isEmpty()) {
+                Text("لا توجد عمليات لهذا القسم حتى الآن.")
+            } else {
+                grouped.forEach { (source, sourceRows) ->
+                    val validRows = sourceRows.filter {
+                        it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة"
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(source, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "العمليات: ${sourceRows.count { it.status != "مكرر ملغي" }}  •  تحتاج مراجعة: ${sourceRows.count { it.status == "يحتاج مراجعة" }}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        listOf("YER", "SAR", "USD").forEach { code ->
+                            val currencyRows = validRows.filter { it.currency == code }
+                            Text(
+                                "$code  •  ${currencyRows.size} عملية  •  الإجمالي: ${money(currencyRows.sumOf { it.amount })}"
+                            )
+                        }
+                    }
+                    if (source != grouped.keys.last()) HorizontalDivider(color = Color(0xFFE8D8AF))
+                }
+            }
+        }
+    }
+}
+
+private fun reportBounds(record: ClosureRecord): Pair<Long, Long>? {
+    val pattern = if (record.periodType == "يومي") "yyyy-MM-dd" else "yyyy-MM"
+    val start = runCatching {
+        SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(record.periodKey)?.time
+    }.getOrNull() ?: return null
+    val calendar = java.util.Calendar.getInstance().apply { timeInMillis = start }
+    if (record.periodType == "يومي") calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+    else calendar.add(java.util.Calendar.MONTH, 1)
+    return start to calendar.timeInMillis
+}
+
+private fun closureReportText(record: ClosureRecord, operations: List<MoneyOperation>): String {
+    val valid = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
+    return buildString {
+        append("الملك إكس برس\\n")
+        append("التقرير ").append(record.periodType).append(": ").append(record.periodKey).append("\\n")
+        append("وقت الإقفال: ").append(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(record.closedAt))).append("\\n\\n")
+        listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
+            val currencyRows = valid.filter { it.currency == code }
+            append(label).append(" (").append(code).append(")\\n")
+            append("الوارد: ").append(money(currencyRows.filter { it.direction == "وارد" }.sumOf { it.amount })).append("\\n")
+            append("الصادر: ").append(money(currencyRows.filter { it.direction == "صادر" }.sumOf { it.amount })).append("\\n")
+            append("عدد العمليات: ").append(currencyRows.size).append("\\n")
+        }
+        append("\\nتم التسليم: ").append(record.deliveredCount)
+        append(" • بانتظار التسليم: ").append(record.pendingCount)
+        append(" • تحتاج مراجعة: ").append(record.reviewCount)
+        append(" • مكرر ملغي: ").append(record.duplicateCount).append("\\n\\n")
+        append("تفاصيل العمليات:\\n")
+        if (operations.isEmpty()) append("لا توجد تفاصيل عمليات محفوظة لهذه الفترة.\\n")
+        operations.sortedBy { it.createdAt }.forEach { operation ->
+            append(operation.direction).append(" | ").append(operation.source).append(" | ")
+                .append(operation.person).append(" | ")
+                .append(money(operation.amount)).append(" ").append(operation.currency)
+                .append(" | المرجع: ").append(operation.reference.ifBlank { "غير متوفر" })
+                .append(" | الحالة: ").append(operation.status).append("\\n")
+        }
+    }
+}
+
+@Composable
+private fun ReportHistoryCard(
+    daily: List<ClosureRecord>,
+    monthly: List<ClosureRecord>,
+    operations: List<MoneyOperation>
+) {
+    val context = LocalContext.current
+    var searchDate by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf("الكل") }
+    var selectedReport by remember { mutableStateOf<ClosureRecord?>(null) }
+    val allReports = (daily + monthly)
+        .filter { selectedType == "الكل" || it.periodType == selectedType }
+        .filter { searchDate.isBlank() || it.periodKey.contains(searchDate.trim()) }
+        .sortedByDescending { it.closedAt }
+
+    Card(
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("سجل التقارير السابقة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            OutlinedTextField(
+                value = searchDate,
+                onValueChange = { searchDate = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("بحث بالتاريخ: yyyy-MM-dd أو yyyy-MM") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("الكل", "يومي", "شهري").forEach { type ->
+                    FilterChip(selected = selectedType == type, onClick = { selectedType = type }, label = { Text(type) })
+                }
+            }
+            Text("عدد التقارير: ${allReports.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (allReports.isEmpty()) {
+                Text("لا توجد تقارير مطابقة. تظهر التقارير بعد إقفال الفترات.")
+            } else {
+                allReports.forEach { report ->
+                    Card(
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(report.periodKey, fontWeight = FontWeight.Bold)
+                                Text("تقرير ${report.periodType}", color = Color(0xFF8A6A1F))
+                            }
+                            Text("العمليات: ${report.operationCount} • تم التسليم: ${report.deliveredCount} • بانتظار التسليم: ${report.pendingCount}")
+                            TextButton(onClick = { selectedReport = report }) { Text("فتح التقرير كاملاً") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedReport?.let { report ->
+        val bounds = reportBounds(report)
+        val reportOperations = bounds?.let { (start, end) ->
+            operations.filter { it.createdAt >= start && it.createdAt < end }.sortedBy { it.createdAt }
+        } ?: emptyList()
+        AlertDialog(
+            onDismissRequest = { selectedReport = null },
+            title = { Text("تقرير ${report.periodType} • ${report.periodKey}") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("YER" to "الريال اليمني", "SAR" to "الريال السعودي", "USD" to "الدولار الأمريكي").forEach { (code, label) ->
+                        val pair = when (code) {
+                            "YER" -> report.yerIn to report.yerOut
+                            "SAR" -> report.sarIn to report.sarOut
+                            else -> report.usdIn to report.usdOut
+                        }
+                        Text("$label: وارد ${money(pair.first)} • صادر ${money(pair.second)}")
+                    }
+                    Text("العمليات: ${report.operationCount} • تم التسليم: ${report.deliveredCount} • بانتظار التسليم: ${report.pendingCount}")
+                    Text("تحتاج مراجعة: ${report.reviewCount} • مكرر ملغي: ${report.duplicateCount}")
+                    HorizontalDivider()
+                    Text("تفاصيل العمليات (${reportOperations.size})", fontWeight = FontWeight.Bold)
+                    reportOperations.forEach { operation ->
+                        Text("${operation.direction} • ${operation.source} • ${operation.person}")
+                        Text("${money(operation.amount)} ${operation.currency} • المرجع: ${operation.reference.ifBlank { "غير متوفر" }}")
+                        Text("الحالة: ${operation.status} • ${SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(operation.createdAt))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "تقرير الملك إكس برس ${report.periodKey}")
+                        putExtra(android.content.Intent.EXTRA_TEXT, closureReportText(report, reportOperations))
+                    }
+                    context.startActivity(android.content.Intent.createChooser(intent, "مشاركة التقرير"))
+                }) { Text("مشاركة التقرير") }
+            },
+            dismissButton = { TextButton(onClick = { selectedReport = null }) { Text("إغلاق") } }
+        )
+    }
+}
+
 @Composable
 private fun SummaryCard(operations: List<MoneyOperation>) {
     val active = operations.filter { it.status != "مكرر ملغي" && it.status != "يحتاج مراجعة" }
     Card(
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF)),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
@@ -890,12 +1079,12 @@ private fun SummaryCard(operations: List<MoneyOperation>) {
                 val outgoing = active.filter { it.currency == code && it.direction == "صادر" }.sumOf { it.amount }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(label, fontWeight = FontWeight.Medium)
-                    Text("وارد ${money(incoming)}  |  صادر ${money(outgoing)}", fontSize = 12.sp)
+                    Text("وارد ${money(incoming)}  |  صادر ${money(outgoing)}", fontSize = 13.sp)
                 }
             }
             Divider()
             Text("المسلّم: ${operations.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${operations.count { it.status == "بانتظار التسليم" }}")
-            Text("تحتاج مراجعة: ${operations.count { it.status == "يحتاج مراجعة" }}  •  مكرر ملغي: ${operations.count { it.status == "مكرر ملغي" }}", fontSize = 12.sp)
+            Text("تحتاج مراجعة: ${operations.count { it.status == "يحتاج مراجعة" }}  •  مكرر ملغي: ${operations.count { it.status == "مكرر ملغي" }}", fontSize = 13.sp)
         }
     }
 }
@@ -932,7 +1121,7 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
                             FilterChip(
                                 selected = selectedSource == source,
                                 onClick = { selectedSource = source },
-                                label = { Text(source, fontSize = 11.sp) }
+                                label = { Text(source, fontSize = 13.sp) }
                             )
                         }
                     }
@@ -956,12 +1145,12 @@ private fun PeriodReportCard(operations: List<MoneyOperation>) {
                     val rows = validRows.filter { it.currency == code }
                     val incoming = rows.filter { it.direction == "وارد" }.sumOf { it.amount }
                     val outgoing = rows.filter { it.direction == "صادر" }.sumOf { it.amount }
-                    Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 12.sp)
+                    Text("$code  •  وارد: ${money(incoming)}  •  صادر: ${money(outgoing)}  •  العمليات: ${rows.size}", fontSize = 13.sp)
                 }
                 Text("تم التسليم: ${validRows.count { it.status == "تم التسليم" }}  •  بانتظار التسليم: ${validRows.count { it.status == "بانتظار التسليم" }}")
-                Text("تحتاج مراجعة: $reviewCount  •  مكرر ملغي: $duplicateCount", fontSize = 11.sp)
+                Text("تحتاج مراجعة: $reviewCount  •  مكرر ملغي: $duplicateCount", fontSize = 13.sp)
             }
-            Text("التقرير حسب تاريخ تسجيل العملية. لا تدخل عمليات المراجعة أو المكرر الملغي في الإجماليات.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("التقرير حسب تاريخ تسجيل العملية. لا تدخل عمليات المراجعة أو المكرر الملغي في الإجماليات.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -981,7 +1170,7 @@ private fun OperationCard(
     val date = remember(operation.createdAt) {
         SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(operation.createdAt))
     }
-    Card {
+    Card(border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8D8AF))) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -994,12 +1183,12 @@ private fun OperationCard(
             }
             Text("${operation.direction} • ${operation.person}", fontSize = 15.sp)
             Text("${money(operation.amount)} ${operation.currency}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            if (operation.reference.isNotBlank()) Text("رقم الحوالة: ${operation.reference}", fontSize = 12.sp)
-            if (operation.note.isNotBlank()) Text(operation.note, fontSize = 12.sp)
-            Text("تاريخ التسجيل: $date", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (operation.reference.isNotBlank()) Text("رقم الحوالة: ${operation.reference}", fontSize = 13.sp)
+            if (operation.note.isNotBlank()) Text(operation.note, fontSize = 13.sp)
+            Text("تاريخ التسجيل: $date", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             operation.deliveredAt?.let { delivered ->
                 val deliveredDate = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(delivered))
-                Text("تاريخ التسليم: $deliveredDate", fontSize = 11.sp, color = Color(0xFF18794E))
+                Text("تاريخ التسليم: $deliveredDate", fontSize = 13.sp, color = Color(0xFF18794E))
             }
             if (operation.status != "مكرر ملغي") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1034,7 +1223,7 @@ private fun AuditDialog(
             entries.forEach { entry ->
                 val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(entry.changedAt))
                 Text("${entry.oldStatus} ← ${entry.newStatus}")
-                Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(date, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Divider()
             }
             if (edits.isNotEmpty()) Text("تعديلات البيانات", fontWeight = FontWeight.Bold)
@@ -1047,8 +1236,8 @@ private fun AuditDialog(
                 val newValue = if (edit.fieldName == "تاريخ العملية") runCatching {
                     SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(edit.newValue.toLong()))
                 }.getOrDefault(edit.newValue) else edit.newValue
-                Text("$oldValue ← $newValue", fontSize = 12.sp)
-                Text(date, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$oldValue ← $newValue", fontSize = 13.sp)
+                Text(date, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Divider()
             }
         }
@@ -1095,7 +1284,7 @@ private fun AddOperationDialog(
                     sources.chunked(2).forEach { group ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             group.forEach { s ->
-                                FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 11.sp) })
+                                FilterChip(selected = source == s, onClick = { source = s }, label = { Text(s, fontSize = 13.sp) })
                             }
                         }
                     }
@@ -1108,7 +1297,7 @@ private fun AddOperationDialog(
                 OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("رقم الحوالة / المرجع (مطلوب لاعتماد العملية)") }, singleLine = true)
                 if (initial != null) OutlinedTextField(value = operationDate, onValueChange = { operationDate = it }, label = { Text("تاريخ العملية (yyyy/MM/dd HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true)
-                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
         },
         confirmButton = {
